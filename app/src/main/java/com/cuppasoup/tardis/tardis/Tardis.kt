@@ -236,17 +236,33 @@ object InteriorGen {
             doorX = -1; doorY = -1
         }
 
+
         // A way deeper into the ship, in the room furthest from the hub.
         val far = rooms.drop(1).maxByOrNull { abs(it.cx - cx) + abs(it.cy - cy) }
         val deeperX = far?.cx ?: cx
         val deeperY = far?.cy ?: (cy + 4)
         if (far != null) {
-            map.setProp(deeperX, deeperY, Prop.NONE)
+            for (oy in -1..1) for (ox in -1..1) {
+                if (map.inBounds(deeperX + ox, deeperY + oy)) map.setProp(deeperX + ox, deeperY + oy, Prop.NONE)
+            }
             map.setGround(deeperX, deeperY, Ground.GRATE)
         }
 
         // Console furniture in the middle of wing zero.
         if (wing == 0) {
+            // Clear the working area first. Furnishing runs over the whole room
+            // and would otherwise drop a cabinet on the pilot's feet.
+            for (yy in cy - 4..cy + 6) {
+                for (xx in cx - 4..cx + 4) {
+                    if (map.inBounds(xx, yy)) map.setProp(xx, yy, Prop.NONE)
+                }
+            }
+            // And keep the walk from the column to the outer doors clear.
+            for (yy in cy..maxOf(cy, doorY)) {
+                for (xx in doorX - 1..doorX + 1) {
+                    if (map.inBounds(xx, yy)) map.setProp(xx, yy, Prop.NONE)
+                }
+            }
             map.setProp(cx, cy, Prop.TIME_ROTOR)
             for (a in 0 until 6) {
                 val ang = a * 1.0472
@@ -358,6 +374,8 @@ object InteriorGen {
                 arrayOf(Prop.CONSOLE_PLINTH, Prop.CONSOLE_BANK, Prop.HATSTAND, Prop.ARMCHAIR)
             RoomKind.SWIMMING_POOL, RoomKind.BOATING_LAKE, RoomKind.POOL_OF_SOUP ->
                 arrayOf(Prop.BENCH, Prop.POOL_EDGE, Prop.PLANT_POT)
+            RoomKind.CONSOLE_ROOM, RoomKind.CORRIDOR_JUNCTION ->
+                arrayOf(Prop.ROUNDEL_PANEL, Prop.RUG)
             RoomKind.BALLROOM, RoomKind.THEATRE, RoomKind.CINEMA, RoomKind.TRIAL_ROOM ->
                 arrayOf(Prop.CHAIR, Prop.CHAIR, Prop.PILLAR, Prop.BANNER, Prop.RUG)
             else -> arrayOf(Prop.CRATE, Prop.TABLE, Prop.CHAIR, Prop.CABINET, Prop.SHELF_JUNK, Prop.PLANT_POT)

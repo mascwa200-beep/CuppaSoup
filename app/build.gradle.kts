@@ -37,6 +37,12 @@ android {
         jvmTarget = "17"
     }
 
+    testOptions {
+        unitTests.all {
+            it.testLogging { showStandardStreams = true }
+        }
+    }
+
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
     }
@@ -46,4 +52,7 @@ dependencies {
     // Deliberately dependency-free beyond the Kotlin stdlib: the whole game is
     // one self-contained APK with no dynamic feature modules and no downloads.
     implementation(kotlin("stdlib"))
+
+    // Test-only. Nothing here ships in the APK.
+    testImplementation("junit:junit:4.13.2")
 }

@@ -57,6 +57,12 @@ object WorldGen {
 
     const val SIZE = 132
 
+    /** Ceiling on the fraction of tiles that may carry a blocking prop. */
+    private const val MAX_BLOCKING = 0.32f
+
+    /** Minimum tiles that must be walkable from the landing point. */
+    private const val MIN_OPEN_AREA = 900
+
     fun generate(dest: Destination, year: Long, mythLevel: Int, extraSeed: Long = 0L): Scene {
         val era = Eras.bandFor(year)
         val seed = Rng.seedOf(dest.seed, year / erasGranularity(year), extraSeed)
@@ -86,6 +92,7 @@ object WorldGen {
         val (lx, ly) = findLanding(map, rng)
 
         placeMythMarks(map, rng, mythLevel, tech, lx, ly)
+        openUpLanding(map, lx, ly)
 
         map.bakeShade()
 
@@ -283,11 +290,21 @@ object WorldGen {
                 val n = Rng.hash01(x, y, seed + 7717L)
                 // Clumping: trees prefer to be near other trees.
                 val clump = Noise.fbm(x * 0.06f, y * 0.06f, seed + 313L, 3)
-                val density = biome.treeDensity * (0.35f + clump * 1.6f)
+                var density = biome.treeDensity * (0.35f + clump * 1.6f)
+                var rocks = biome.rockDensity
+                // Random blocking placement stops percolating somewhere around
+                // 0.4 occupancy, and a jungle at full clump was well past it —
+                // which walled the player into a pocket of a few dozen tiles.
+                val blocking = density + rocks
+                if (blocking > MAX_BLOCKING) {
+                    val k = MAX_BLOCKING / blocking
+                    density *= k
+                    rocks *= k
+                }
                 when {
                     n < density -> map.setProp(x, y, treeProp)
-                    n < density + biome.rockDensity -> map.setProp(x, y, rockProp)
-                    n < density + biome.rockDensity + 0.035f -> map.setProp(
+                    n < density + rocks -> map.setProp(x, y, rockProp)
+                    n < density + rocks + 0.035f -> map.setProp(
                         x, y,
                         when (biome) {
                             Biome.SWAMP, Biome.SHALLOWS -> Prop.REEDS
@@ -635,6 +652,69 @@ object WorldGen {
         return best
     }
 
+    /** Tiles reachable on foot from a starting point. */
+    private fun floodFrom(map: TileMap, sx: Int, sy: Int): BooleanArray {
+        val seen = BooleanArray(map.size * map.size)
+        if (!map.walkable(sx, sy)) return seen
+        val stack = IntArray(map.size * map.size)
+        var top = 0
+        val start = sy * map.size + sx
+        seen[start] = true
+        stack[top++] = start
+        while (top > 0) {
+            val i = stack[--top]
+            val x = i % map.size
+            val y = i / map.size
+            for (d in 0 until 4) {
+                val nx = x + DX[d]
+                val ny = y + DY[d]
+                if (!map.inBounds(nx, ny)) continue
+                val ni = ny * map.size + nx
+                if (seen[ni] || !map.walkable(nx, ny)) continue
+                seen[ni] = true
+                stack[top++] = ni
+            }
+        }
+        return seen
+    }
+
+    /**
+     * A landing that opens onto a pocket of thirty tiles is a bug, not a place.
+     * Thin the vegetation on the frontier until there is somewhere to go —
+     * never touching walls, water or lava, so buildings and coastlines survive.
+     */
+    private fun openUpLanding(map: TileMap, lx: Int, ly: Int) {
+        repeat(14) {
+            val seen = floodFrom(map, lx, ly)
+            var open = 0
+            for (b in seen) if (b) open++
+            if (open >= MIN_OPEN_AREA) return
+            var cleared = 0
+            for (y in 1 until map.size - 1) {
+                for (x in 1 until map.size - 1) {
+                    if (!seen[y * map.size + x]) continue
+                    for (d in 0 until 4) {
+                        val nx = x + DX[d]
+                        val ny = y + DY[d]
+                        if (!map.inBounds(nx, ny) || map.walkable(nx, ny)) continue
+                        if (map.wallAt(nx, ny) != Wall.NONE) continue
+                        val g = map.groundAt(nx, ny)
+                        if (g == Ground.NONE || g == Ground.LAVA) continue
+                        if (map.propAt(nx, ny).blocks) {
+                            map.setProp(nx, ny, Prop.NONE)
+                            cleared++
+                        }
+                    }
+                }
+            }
+            // Hemmed in by water or the map edge; nothing more to open up.
+            if (cleared == 0) return
+        }
+    }
+
+    private val DX = intArrayOf(1, -1, 0, 0)
+    private val DY = intArrayOf(0, 0, 1, -1)
+
     // ------------------------------------------------------------------ myth
 
     /**
@@ -678,10 +758,10 @@ object WorldGen {
             var x = 0
             var y = 0
             var ok = false
-            repeat(60) {
+            for (attempt in 0 until 60) {
                 x = rng.range(6, map.size - 7)
                 y = rng.range(6, map.size - 7)
-                if (map.walkable(x, y) && (abs(x - lx) > 3 || abs(y - ly) > 3)) { ok = true; return@repeat }
+                if (map.walkable(x, y) && (abs(x - lx) > 3 || abs(y - ly) > 3)) { ok = true; break }
             }
             if (!ok) return@repeat
             val kind = if (tech >= 8 && rng.chance(0.25f)) ActorKind.ROBOT else ActorKind.HUMANOID
@@ -699,9 +779,15 @@ object WorldGen {
         // Wildlife, where there is any.
         val beasts = if (dest.biome.indoors) rng.range(0, 3) else rng.range(0, 9)
         repeat(beasts) {
-            val x = rng.range(6, map.size - 7)
-            val y = rng.range(6, map.size - 7)
-            if (!map.walkable(x, y)) return@repeat
+            var x = 0
+            var y = 0
+            var ok = false
+            for (attempt in 0 until 40) {
+                x = rng.range(6, map.size - 7)
+                y = rng.range(6, map.size - 7)
+                if (map.walkable(x, y)) { ok = true; break }
+            }
+            if (!ok) return@repeat
             out.add(
                 Actor(
                     x = x + 0.5f, y = y + 0.5f,
