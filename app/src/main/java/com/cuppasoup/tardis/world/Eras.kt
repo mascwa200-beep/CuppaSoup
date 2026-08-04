@@ -39,9 +39,14 @@ data class Era(
 
         private fun trim(v: Double): String {
             val a = abs(v)
-            val s = if (a >= 100) String.format("%.0f", a)
-            else if (a >= 10) String.format("%.1f", a)
-            else String.format("%.2f", a)
+            // Enough significant figures that consecutive steps stay distinct —
+            // a band running in 10-million-year steps was printing "13.8
+            // billion BC" for every single entry.
+            val s = when {
+                a >= 100 -> String.format("%.1f", a)
+                a >= 10 -> String.format("%.2f", a)
+                else -> String.format("%.3f", a)
+            }
             return s.trimEnd('0').trimEnd('.').ifEmpty { "0" }
         }
 

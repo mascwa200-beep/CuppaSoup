@@ -104,7 +104,7 @@ class Screens(private val ui: Ui, private val g: GameState) {
 
         val bw = ui.dp(230f)
         val bh = ui.dp(46f)
-        var by = h * 0.72f
+        var by = h * 0.68f
         if (hasSave) {
             if (ui.button(c, cx - bw / 2f, by, bw, bh, "CONTINUE", true, ui.amber)) requestContinue = true
             by += bh + ui.dp(10f)
@@ -175,7 +175,7 @@ class Screens(private val ui: Ui, private val g: GameState) {
         // Measure first so the scrollbar is right.
         var contentH = ui.dp(8f)
         for (e in entries) {
-            contentH += ui.sp(19f) + ui.dp(6f)
+            contentH += ui.sp(17f) + ui.dp(12f) + ui.sp(18f)
             contentH += ui.paragraph(null, e.body, 0f, 0f, cw, ui.sp(14f), 0)
             contentH += ui.dp(20f)
         }
@@ -184,9 +184,11 @@ class Screens(private val ui: Ui, private val g: GameState) {
         var y = top + ui.dp(20f)
         for (e in entries) {
             ui.label(c, e.title, x, y, ui.sp(17f), ui.amber, bold = true)
-            y += ui.dp(10f)
-            ui.fill(c, x, y, ui.dp(46f), ui.dp(2f), ui.amberDim)
             y += ui.dp(12f)
+            ui.fill(c, x, y, ui.dp(46f), ui.dp(2f), ui.amberDim)
+            // Paragraph draws from a baseline, so it needs a full line of
+            // clearance or the first row of text sits on the rule.
+            y += ui.sp(18f)
             y += ui.paragraph(c, e.body, x, y, cw, ui.sp(14f), ui.ink)
             y += ui.dp(20f)
         }
@@ -406,39 +408,45 @@ class Screens(private val ui: Ui, private val g: GameState) {
             g.dematerialise()
         }
 
-        // Right column: the switches.
+        // Right column: the switches. Eight rows sized to whatever height the
+        // phone actually has, rather than fixed heights that fall off the
+        // bottom of a short screen.
         var ry = top + ui.dp(10f)
-        val sh = ui.dp(44f)
+        val rowGap = ui.dp(6f)
+        val rows = 8
+        val avail = (h - pad() - ui.dp(58f)) - ry
+        val sh = ((avail - rowGap * (rows - 1)) / rows).coerceIn(ui.dp(20f), ui.dp(46f))
+
         if (ui.toggle(c, rx, ry, colW, sh, "Handbrake (the noise)", g.tardis.handbrakeOn)) {
             g.tardis.handbrakeOn = !g.tardis.handbrakeOn
         }
-        ry += sh + ui.dp(6f)
+        ry += sh + rowGap
         if (ui.toggle(c, rx, ry, colW, sh, "Randomiser", g.tardis.randomiserOn)) {
             g.tardis.randomiserOn = !g.tardis.randomiserOn
         }
-        ry += sh + ui.dp(6f)
+        ry += sh + rowGap
         if (ui.toggle(c, rx, ry, colW, sh, "Directional stabilisers", g.tardis.stabiliserOn)) {
             g.tardis.stabiliserOn = !g.tardis.stabiliserOn
         }
-        ry += sh + ui.dp(6f)
+        ry += sh + rowGap
         if (ui.toggle(c, rx, ry, colW, sh, "Zig-zag plotter", g.tardis.zigzagPlotter)) {
             g.tardis.zigzagPlotter = !g.tardis.zigzagPlotter
         }
-        ry += sh + ui.dp(6f)
-        ui.readout(c, rx, ry, colW, ui.dp(48f), "CHAMELEON CIRCUIT",
+        ry += sh + rowGap
+        ui.readout(c, rx, ry, colW, sh, "CHAMELEON CIRCUIT",
             if (g.tardis.chameleonWorking) "Working — shell may be chosen" else "Broken (as usual)",
             if (g.tardis.chameleonWorking) ui.good else ui.bad)
-        ry += ui.dp(56f)
+        ry += sh + rowGap
 
         val halfW = (colW - ui.dp(8f)) / 2f
-        if (ui.button(c, rx, ry, halfW, ui.dp(44f), "FAST RETURN", g.tardis.hasFastReturn)) g.fastReturn()
-        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, ui.dp(44f), "JETTISON ROOM", true, ui.bad)) g.jettisonRoom()
-        ry += ui.dp(52f)
-        if (ui.button(c, rx, ry, halfW, ui.dp(44f), "EXTERIOR")) g.mode = Mode.SHELLS
-        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, ui.dp(44f), "DESKTOP")) g.mode = Mode.THEMES
-        ry += ui.dp(52f)
-        if (ui.button(c, rx, ry, halfW, ui.dp(44f), "SHIP ROOMS")) g.mode = Mode.ROOMS
-        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, ui.dp(44f), "JOURNAL")) {
+        if (ui.button(c, rx, ry, halfW, sh, "FAST RETURN", g.tardis.hasFastReturn)) g.fastReturn()
+        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, sh, "JETTISON ROOM", true, ui.bad)) g.jettisonRoom()
+        ry += sh + rowGap
+        if (ui.button(c, rx, ry, halfW, sh, "EXTERIOR")) g.mode = Mode.SHELLS
+        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, sh, "DESKTOP")) g.mode = Mode.THEMES
+        ry += sh + rowGap
+        if (ui.button(c, rx, ry, halfW, sh, "SHIP ROOMS")) g.mode = Mode.ROOMS
+        if (ui.button(c, rx + halfW + ui.dp(8f), ry, halfW, sh, "JOURNAL")) {
             g.previousMode = Mode.CONSOLE; g.mode = Mode.JOURNAL
         }
 
@@ -519,8 +527,14 @@ class Screens(private val ui: Ui, private val g: GameState) {
         val rw = (w - pad() * 2 - ui.dp(60f)) * 0.58f
         val lx = pad() + ui.dp(20f)
         val rx = lx + lw + ui.dp(16f)
-        val y = top + ui.dp(8f)
-        val listH = h - y - pad() - ui.dp(240f)
+        val y = top + ui.dp(16f)
+        // Reserve the bottom of the page for direct year entry and the keypad,
+        // then give the two lists whatever is left. Fixed heights put the pad
+        // on top of the lists on a short screen.
+        val bottomBar = h - pad() - ui.dp(52f)
+        val keyH = ((bottomBar - y) * 0.22f).coerceIn(ui.dp(64f), ui.dp(96f))
+        val ky = bottomBar - keyH - ui.dp(46f)
+        val listH = (ky - y - ui.dp(22f)).coerceAtLeast(ui.dp(60f))
         val rowH = ui.dp(44f)
 
         // Bands.
@@ -557,22 +571,25 @@ class Screens(private val ui: Ui, private val g: GameState) {
         }
         ui.endScroll(c, scEras, rx - ui.dp(8f), y + ui.dp(2f), rw + ui.dp(16f), listH)
 
-        // Direct year entry.
-        val ky = h - pad() - ui.dp(232f)
-        ui.label(c, "OR SET A YEAR DIRECTLY  (negative is BC)", lx, ky - ui.dp(6f), ui.sp(11f), ui.inkDim)
-        ui.field(c, lx, ky, lw, ui.dp(42f), yearEntry, "e.g. -79 or 5000000000", ((t * 2).toInt() % 2) == 0)
-        if (ui.button(c, lx + lw + ui.dp(10f), ky, ui.dp(110f), ui.dp(42f), "SET", yearEntry.toLongOrNull() != null, ui.amber)) {
+        // Direct year entry, bottom left. The keypad stays inside the left
+        // column so it cannot overlap the readout on the right.
+        val fieldH = ui.dp(38f)
+        ui.label(c, "OR SET A YEAR DIRECTLY  (negative is BC)", lx, ky - ui.dp(7f), ui.sp(11f), ui.inkDim)
+        val setW = ui.dp(84f)
+        ui.field(c, lx, ky, lw - setW - ui.dp(8f), fieldH, yearEntry, "-79, 1969, 5e9…", ((t * 2).toInt() % 2) == 0)
+        if (ui.button(c, lx + lw - setW, ky, setW, fieldH, "SET", yearEntry.toLongOrNull() != null, ui.amber)) {
             yearEntry.toLongOrNull()?.let {
                 g.tardis.targetYear = it
                 val band = Eras.bandFor(it)
                 g.ticker.say("Temporal coordinates: ${Era.formatYear(it)} — ${band.band}", ui.blue)
             }
         }
-        yearEntry = ui.keyboard(c, lx, ky + ui.dp(48f), lw + ui.dp(120f), ui.dp(150f), yearEntry, true)
+        yearEntry = ui.keyboard(c, lx, ky + fieldH + ui.dp(6f), lw, keyH, yearEntry, true)
 
+        // Right of the keypad: what is currently dialled in, and what it was like.
         val info = Eras.bandFor(g.tardis.targetYear)
-        ui.readout(c, rx, ky, rw, ui.dp(60f), "SELECTED", "${Era.formatYear(g.tardis.targetYear)} — ${info.band}")
-        ui.paragraph(c, info.mood, rx, ky + ui.dp(80f), rw, ui.sp(13f), ui.ink)
+        ui.readout(c, rx, ky, rw, ui.dp(52f), "SELECTED", "${Era.formatYear(g.tardis.targetYear)} — ${info.band}")
+        ui.paragraph(c, info.mood, rx, ky + ui.dp(74f), rw - ui.dp(140f), ui.sp(13f), ui.ink)
 
         val bw = ui.dp(120f)
         val bh = ui.dp(40f)

@@ -340,6 +340,11 @@ object Sprites {
         val rng = Rng(Rng.seedOf(type.ordinal.toLong(), variant.toLong(), 77L))
 
         paint.style = Paint.Style.FILL
+        val widen = widthScale(type)
+        if (widen != 1f) {
+            c.save()
+            c.scale(widen, 1f, cx, baseY)
+        }
         when (type) {
             Prop.TREE, Prop.ALIEN_TREE, Prop.PALM -> drawTree(c, cx, baseY, hgt, q, qa, type, rng)
             Prop.PINE -> drawPine(c, cx, baseY, hgt, q, qa)
@@ -388,7 +393,17 @@ object Sprites {
             Prop.ROUNDEL_PANEL -> drawGroundClutter(c, cx, baseY, q, qa, type, rng)
             else -> drawBox(c, cx, baseY, hgt, q, qa, false)
         }
+        if (widen != 1f) c.restore()
         return put(key, bmp)
+    }
+
+    /** Foliage and rock painters size themselves from their height; the rest do not. */
+    private fun widthScale(type: Prop): Float = when (type) {
+        Prop.TREE, Prop.ALIEN_TREE, Prop.PALM, Prop.PINE, Prop.DEAD_TREE, Prop.FUNGUS_CAP,
+        Prop.BUSH, Prop.HEDGE_BALL, Prop.SPORE_POD, Prop.ROCK_SMALL, Prop.BOULDER,
+        Prop.STALAGMITE, Prop.CRYSTAL_SPIRE, Prop.ICE_SPUR, Prop.REEDS, Prop.RIBCAGE,
+        Prop.SKULL_LARGE, Prop.RUG -> 1f
+        else -> 1.95f
     }
 
     // -------- individual prop painters
@@ -928,6 +943,10 @@ object Sprites {
         paint.color = 0x50000000
         c.drawOval(RectF(cx - 8f, by - 5f, cx + 8f, by + 1f), paint)
 
+        // Widen: the body was drawn at about a tenth of a tile across.
+        c.save()
+        c.scale(2.4f, 1f, cx, by)
+
         when (kind) {
             1 -> { // robot: boxy, with a lamp for a face
                 paint.color = shade(q, 0.75f)
@@ -967,6 +986,7 @@ object Sprites {
                 c.drawCircle(cx + facingOffset(facing) * 2.4f, by - h * 0.89f, 1.6f, paint)
             }
         }
+        c.restore()
         return put(key, bmp)
     }
 
@@ -984,8 +1004,8 @@ object Sprites {
         val key = keyOf(5, shell.ordinal, if (lampLit) 1 else 0, phase and 15)
         cache[key]?.let { if (!it.isRecycled) return it }
 
-        val w = (66 * BASE).toInt()
-        val h = (104 * BASE).toInt()
+        val w = (74 * BASE).toInt()
+        val h = (112 * BASE).toInt()
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val cx = w / 2f
@@ -997,6 +1017,11 @@ object Sprites {
 
         // Materialising: the shell fades in and out in eight steps.
         val alpha = if (phase >= 8) 255 else (phase * 30 + 20).coerceIn(0, 255)
+
+        // Every shell painter works in the same coordinate space, so one scale
+        // here sizes the ship correctly against the tile grid.
+        c.save()
+        c.scale(SHELL_SCALE, SHELL_SCALE, cx, by)
 
         when (shell.form) {
             ShellForm.BOX, ShellForm.CUBE -> drawBoxShell(c, cx, by, shell, lampLit, alpha, shell.form == ShellForm.CUBE)
@@ -1013,8 +1038,11 @@ object Sprites {
             ShellForm.STATUE -> drawStatueShell(c, cx, by, shell, alpha)
             ShellForm.KIOSK -> drawKioskShell(c, cx, by, shell, lampLit, alpha)
         }
+        c.restore()
         return put(key, bmp)
     }
+
+    private const val SHELL_SCALE = 1.9f
 
     private fun a(colour: Int, alpha: Int): Int = (colour and 0x00FFFFFF) or (alpha shl 24)
 

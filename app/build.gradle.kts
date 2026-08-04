@@ -38,8 +38,10 @@ android {
     }
 
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.testLogging { showStandardStreams = true }
+            it.maxHeapSize = "2g"
         }
     }
 
@@ -55,4 +57,5 @@ dependencies {
 
     // Test-only. Nothing here ships in the APK.
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
 }

@@ -164,7 +164,11 @@ class Ui(var density: Float) {
             accent != 0 -> accent
             else -> ink
         }
-        label(c, labelText, x + w / 2f, y + h / 2f + sp(if (small) 5f else 6.5f), sp(if (small) 13f else 16f), col, Paint.Align.CENTER, true)
+        var size = sp(if (small) 13f else 16f)
+        size = minOf(size, h * 0.42f)
+        // Long captions on a narrow button get stepped down rather than clipped.
+        while (size > sp(8f) && measure(labelText, size) > w - dp(10f)) size *= 0.92f
+        label(c, labelText, x + w / 2f, y + h / 2f + size * 0.36f, size, col, Paint.Align.CENTER, true)
         return clicked
     }
 
@@ -173,7 +177,8 @@ class Ui(var density: Float) {
             hit(x, y, w, h, input.x, input.y)
         fill(c, x, y, w, h, if (on) 0xFF23303A.toInt() else panelSolid, dp(4f))
         stroke(c, x, y, w, h, if (on) good else edge, dp(1.4f), dp(4f))
-        label(c, labelText, x + dp(12f), y + h / 2f + sp(6f), sp(15f), if (on) ink else inkDim)
+        val tsize = minOf(sp(15f), h * 0.40f)
+        label(c, labelText, x + dp(12f), y + h / 2f + tsize * 0.36f, tsize, if (on) ink else inkDim)
         val kx = x + w - dp(52f)
         val ky = y + h / 2f - dp(10f)
         fill(c, kx, ky, dp(40f), dp(20f), if (on) 0xFF2E5A44.toInt() else 0xFF2A2E38.toInt(), dp(10f))
@@ -276,7 +281,7 @@ class Ui(var density: Float) {
     // ------------------------------------------------------------- keyboard
 
     private val ROWS_ALPHA = arrayOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
-    private val ROWS_NUM = arrayOf("1234567890", "-", "")
+    private val ROWS_NUM = arrayOf("1234567890")
 
     /**
      * On-screen keyboard. The game never shows the system IME — it would fight
@@ -287,7 +292,9 @@ class Ui(var density: Float) {
     fun keyboard(c: Canvas, x: Float, y: Float, w: Float, h: Float, value: String, numeric: Boolean): String {
         var v = value
         val rows = if (numeric) ROWS_NUM else ROWS_ALPHA
-        val rowH = h / 4f
+        // Height is divided by the rows actually present plus the action row,
+        // so the numeric pad does not leave two empty bands.
+        val rowH = h / (rows.size + 1)
         for ((ri, row) in rows.withIndex()) {
             if (row.isEmpty()) continue
             val keyW = w / max(row.length, 1)
@@ -300,7 +307,7 @@ class Ui(var density: Float) {
             }
         }
         // Bottom row: space, backspace, clear.
-        val by = y + 3 * rowH
+        val by = y + rows.size * rowH
         val third = w / 3f
         if (button(c, x + dp(2f), by + dp(2f), third - dp(4f), rowH - dp(4f), if (numeric) "MINUS" else "SPACE", true, 0, true)) {
             v += if (numeric) "-" else " "
@@ -330,9 +337,11 @@ class Ui(var density: Float) {
     fun readout(c: Canvas, x: Float, y: Float, w: Float, h: Float, caption: String, value: String, colour: Int = amber) {
         fill(c, x, y, w, h, 0xFF0E1118.toInt(), dp(4f))
         stroke(c, x, y, w, h, edge, dp(1.2f), dp(4f))
-        label(c, caption, x + dp(10f), y + sp(15f), sp(11f), inkDim)
-        val size = if (measure(value, sp(17f)) > w - dp(20f)) sp(12f) else sp(17f)
-        label(c, value, x + dp(10f), y + h - dp(10f), size, colour, bold = true)
+        val cap = minOf(sp(11f), h * 0.30f)
+        label(c, caption, x + dp(10f), y + cap * 1.35f, cap, inkDim)
+        var size = minOf(sp(17f), h * 0.42f)
+        while (size > sp(8f) && measure(value, size) > w - dp(20f)) size *= 0.92f
+        label(c, value, x + dp(10f), y + h - h * 0.18f, size, colour, bold = true)
     }
 
     fun bar(c: Canvas, x: Float, y: Float, w: Float, h: Float, value: Float, colour: Int, caption: String) {

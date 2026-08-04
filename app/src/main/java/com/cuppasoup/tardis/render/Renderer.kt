@@ -195,7 +195,7 @@ class Renderer {
     ) {
         val n = map.size
         val themeFloor = theme?.floor ?: 0
-        val themeWall = theme?.wall ?: 0
+        val themeWall = theme?.roundel ?: 0
         val themeAccent = theme?.rotor ?: 0
         val themeGlow = theme?.glow ?: 0
 
