@@ -1,0 +1,169 @@
+package com.cuppasoup.tardis.render
+
+import com.cuppasoup.tardis.math.Vec3
+
+/**
+ * A metallic/roughness PBR material.
+ *
+ * There are no texture files anywhere in this project; [pattern] selects a
+ * procedural surface synthesised at load time — the brush direction on steel,
+ * the grain of oak, the tarnish in the recesses of brass. The base parameters
+ * here are the physically meaningful ones, and the pattern perturbs them.
+ */
+class Material(
+    val name: String,
+    /** Linear-space base colour. Metals put their tint here; dielectrics stay near their real albedo. */
+    val albedo: Vec3,
+    val metallic: Float,
+    val roughness: Float,
+    /** Dielectric reflectance at normal incidence, as a 0..1 remap of F0 (0.5 => 4%). */
+    val reflectance: Float = 0.5f,
+    /** Linear emissive radiance, in the same units as scene lighting. */
+    val emissive: Vec3 = Vec3(0f, 0f, 0f),
+    val pattern: Pattern = Pattern.PLAIN,
+    /** How strongly the procedural normal map perturbs the surface. */
+    val normalStrength: Float = 1f,
+    /** UV repeat for the procedural pattern. */
+    val tiling: Float = 1f,
+    val alpha: Float = 1f,
+    val transmission: Float = 0f,
+    /** Clear coat over the base layer — lacquered wood, painted metal, enamel. */
+    val clearCoat: Float = 0f,
+    val clearCoatRoughness: Float = 0.06f,
+    /** Anisotropic highlight stretch, for brushed and turned metal. */
+    val anisotropy: Float = 0f
+) {
+    val isTransparent: Boolean get() = alpha < 0.999f || transmission > 0.001f
+    val isEmissive: Boolean get() = emissive.x > 0f || emissive.y > 0f || emissive.z > 0f
+
+    enum class Pattern {
+        PLAIN,
+        BRUSHED,        // linear brush marks, anisotropic
+        MACHINED,       // concentric turning marks, for lathe-cut faces
+        KNURLED,        // diamond knurl, for grip surfaces on knobs
+        CAST,           // fine pitted casting texture
+        HAMMERED,       // beaten metal dimples
+        OAK,            // open-grain hardwood
+        LEATHER,
+        BAKELITE,       // slightly mottled phenolic resin
+        RUBBER,
+        GLASS,
+        CERAMIC,
+        PAINT_WORN,     // paint with wear breaking through on edges
+        CORAL,          // organic, grown, irregular
+        ROUNDEL,        // the ship's wall panels
+        GRATING,        // perforated deck plate
+        VERDIGRIS       // aged copper with green in the recesses
+    }
+
+    fun withEmissive(e: Vec3): Material = Material(
+        name, albedo, metallic, roughness, reflectance, e, pattern,
+        normalStrength, tiling, alpha, transmission, clearCoat, clearCoatRoughness, anisotropy
+    )
+}
+
+/**
+ * The material palette for the whole ship.
+ *
+ * Kept in one place because coherence is what makes a set look built rather
+ * than assembled: the brass on the console is the same brass as the door
+ * furniture, and every roughness value here was chosen relative to the others
+ * rather than in isolation.
+ */
+object Materials {
+
+    private fun rgb(r: Int, g: Int, b: Int): Vec3 {
+        // sRGB -> linear. Getting this wrong is the single most common reason
+        // a PBR scene looks like plastic.
+        fun c(v: Int): Float {
+            val s = v / 255f
+            return if (s <= 0.04045f) s / 12.92f else Math.pow(((s + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+        }
+        return Vec3(c(r), c(g), c(b))
+    }
+
+    // ------------------------------------------------------------- metals
+
+    val BRASS = Material(
+        "brass", rgb(215, 172, 90), 1f, 0.30f,
+        pattern = Material.Pattern.MACHINED, tiling = 8f, anisotropy = 0.4f
+    )
+    val BRASS_WORN = Material(
+        "brass_worn", rgb(186, 148, 82), 1f, 0.44f,
+        pattern = Material.Pattern.VERDIGRIS, tiling = 5f, normalStrength = 1.3f
+    )
+    val COPPER = Material("copper", rgb(200, 117, 79), 1f, 0.35f, pattern = Material.Pattern.HAMMERED, tiling = 6f)
+    val STEEL = Material(
+        "steel", rgb(178, 180, 184), 1f, 0.28f,
+        pattern = Material.Pattern.BRUSHED, tiling = 10f, anisotropy = 0.7f
+    )
+    val STEEL_DARK = Material("steel_dark", rgb(96, 100, 106), 1f, 0.42f, pattern = Material.Pattern.BRUSHED, tiling = 8f)
+    val IRON_CAST = Material("iron_cast", rgb(74, 74, 78), 1f, 0.70f, pattern = Material.Pattern.CAST, tiling = 6f)
+    val CHROME = Material("chrome", rgb(232, 234, 238), 1f, 0.07f)
+    val GOLD_TRIM = Material("gold_trim", rgb(236, 196, 118), 1f, 0.20f, pattern = Material.Pattern.MACHINED, tiling = 12f)
+    val ALUMINIUM = Material("aluminium", rgb(198, 200, 205), 1f, 0.34f, pattern = Material.Pattern.BRUSHED, tiling = 12f)
+
+    // -------------------------------------------------------- dielectrics
+
+    val OAK = Material(
+        "oak", rgb(112, 76, 44), 0f, 0.52f,
+        pattern = Material.Pattern.OAK, tiling = 3f, clearCoat = 0.5f, clearCoatRoughness = 0.10f
+    )
+    val OAK_DARK = Material(
+        "oak_dark", rgb(64, 41, 24), 0f, 0.48f,
+        pattern = Material.Pattern.OAK, tiling = 3f, clearCoat = 0.6f, clearCoatRoughness = 0.08f
+    )
+    val BAKELITE_BLACK = Material("bakelite_black", rgb(26, 25, 26), 0f, 0.46f, pattern = Material.Pattern.BAKELITE, tiling = 6f)
+    val BAKELITE_RED = Material("bakelite_red", rgb(122, 26, 22), 0f, 0.38f, pattern = Material.Pattern.BAKELITE, tiling = 6f)
+    val BAKELITE_CREAM = Material("bakelite_cream", rgb(206, 190, 158), 0f, 0.40f, pattern = Material.Pattern.BAKELITE, tiling = 6f)
+    val RUBBER = Material("rubber", rgb(30, 30, 32), 0f, 0.82f, pattern = Material.Pattern.RUBBER, tiling = 9f)
+    val LEATHER = Material("leather", rgb(72, 46, 32), 0f, 0.58f, pattern = Material.Pattern.LEATHER, tiling = 5f)
+    val CERAMIC = Material("ceramic", rgb(224, 220, 210), 0f, 0.18f, pattern = Material.Pattern.CERAMIC, tiling = 4f)
+
+    val GLASS = Material(
+        "glass", rgb(226, 236, 240), 0f, 0.03f,
+        alpha = 0.16f, transmission = 0.9f, pattern = Material.Pattern.GLASS
+    )
+    val GLASS_SMOKED = Material(
+        "glass_smoked", rgb(96, 108, 116), 0f, 0.08f,
+        alpha = 0.42f, transmission = 0.6f, pattern = Material.Pattern.GLASS
+    )
+
+    val PAINT_BLUE = Material(
+        "paint_blue", rgb(28, 58, 96), 0f, 0.34f,
+        pattern = Material.Pattern.PAINT_WORN, tiling = 4f, clearCoat = 0.7f, clearCoatRoughness = 0.14f
+    )
+    val PAINT_CREAM = Material("paint_cream", rgb(224, 214, 186), 0f, 0.38f, pattern = Material.Pattern.PAINT_WORN, tiling = 4f)
+
+    // ------------------------------------------------------------- the ship
+
+    val CORAL_STRUT = Material("coral", rgb(96, 74, 52), 0f, 0.62f, pattern = Material.Pattern.CORAL, tiling = 1.0f, normalStrength = 0.9f)
+    val ROUNDEL_WALL = Material("roundel", rgb(88, 74, 58), 0f, 0.46f, pattern = Material.Pattern.ROUNDEL, tiling = 1f, normalStrength = 1.2f)
+    val DECK_GRATING = Material("grating", rgb(78, 74, 70), 1f, 0.58f, pattern = Material.Pattern.GRATING, tiling = 6f, normalStrength = 1.5f)
+
+    // ---------------------------------------------------------- emissives
+
+    /** The rotor. Cyan-white, and bright enough to be the key light of the room. */
+    val ROTOR_GLOW = Material(
+        "rotor_glow", rgb(180, 226, 246), 0f, 0.10f,
+        emissive = Vec3(1.5f, 3.4f, 4.4f), alpha = 0.55f, transmission = 0.7f
+    )
+    val INDICATOR_AMBER = Material("ind_amber", rgb(255, 176, 64), 0f, 0.22f, emissive = Vec3(3.2f, 1.3f, 0.25f))
+    val INDICATOR_GREEN = Material("ind_green", rgb(120, 255, 140), 0f, 0.22f, emissive = Vec3(0.6f, 3.0f, 0.9f))
+    val INDICATOR_RED = Material("ind_red", rgb(255, 84, 64), 0f, 0.22f, emissive = Vec3(3.4f, 0.5f, 0.3f))
+    val INDICATOR_BLUE = Material("ind_blue", rgb(120, 190, 255), 0f, 0.22f, emissive = Vec3(0.5f, 1.7f, 3.4f))
+    val PANEL_BACKLIGHT = Material("panel_backlight", rgb(240, 232, 208), 0f, 0.30f, emissive = Vec3(0.62f, 0.53f, 0.40f))
+
+    /** Under the glass gantry — bright enough to read, dim enough to keep detail. */
+    val FLOOR_GLOW = Material("floor_glow", rgb(96, 104, 112), 0f, 0.55f, emissive = Vec3(0.16f, 0.19f, 0.24f))
+    val SCREEN = Material("screen", rgb(40, 60, 70), 0f, 0.14f, emissive = Vec3(0.5f, 1.6f, 1.9f))
+
+    val ALL: List<Material> = listOf(
+        BRASS, BRASS_WORN, COPPER, STEEL, STEEL_DARK, IRON_CAST, CHROME, GOLD_TRIM, ALUMINIUM,
+        OAK, OAK_DARK, BAKELITE_BLACK, BAKELITE_RED, BAKELITE_CREAM, RUBBER, LEATHER, CERAMIC,
+        GLASS, GLASS_SMOKED, PAINT_BLUE, PAINT_CREAM,
+        CORAL_STRUT, ROUNDEL_WALL, DECK_GRATING,
+        ROTOR_GLOW, INDICATOR_AMBER, INDICATOR_GREEN, INDICATOR_RED, INDICATOR_BLUE,
+        PANEL_BACKLIGHT, FLOOR_GLOW, SCREEN
+    )
+}
