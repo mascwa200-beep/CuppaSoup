@@ -636,3 +636,126 @@ void main() { }
     /** Pattern ids must match Material.Pattern's ordinal ordering. */
     fun patternId(p: com.cuppasoup.tardis.render.Material.Pattern): Int = p.ordinal
 }
+
+/**
+ * The post-processing chain.
+ *
+ * Separate from [Shaders] only for readability — same rules apply: no version
+ * line, so the platform header is prepended at compile time and the sources
+ * stay validatable against ESSL 3.20.
+ */
+object PostShaders {
+
+    /** Full-screen triangle generated from gl_VertexID; no vertex buffer needed. */
+    const val FULLSCREEN_VERT = """
+out vec2 vUv;
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+    const val BRIGHT_FRAG = """
+in vec2 vUv;
+out vec4 oColour;
+uniform sampler2D uTex;
+uniform float uThreshold;
+void main() {
+    vec3 c = texture(uTex, vUv).rgb;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float k = max(l - uThreshold, 0.0) / max(l, 1e-4);
+    oColour = vec4(c * k, 1.0);
+}
+"""
+
+    const val BLUR_FRAG = """
+in vec2 vUv;
+out vec4 oColour;
+uniform sampler2D uTex;
+uniform vec2 uDir;
+void main() {
+    float w0 = 0.227027, w1 = 0.194594, w2 = 0.121621, w3 = 0.054054, w4 = 0.016216;
+    vec3 c = texture(uTex, vUv).rgb * w0;
+    c += (texture(uTex, vUv + uDir).rgb + texture(uTex, vUv - uDir).rgb) * w1;
+    c += (texture(uTex, vUv + uDir * 2.0).rgb + texture(uTex, vUv - uDir * 2.0).rgb) * w2;
+    c += (texture(uTex, vUv + uDir * 3.0).rgb + texture(uTex, vUv - uDir * 3.0).rgb) * w3;
+    c += (texture(uTex, vUv + uDir * 4.0).rgb + texture(uTex, vUv - uDir * 4.0).rgb) * w4;
+    oColour = vec4(c, 1.0);
+}
+"""
+
+    /**
+     * Final composite: bloom, ACES, vignette, grain and a touch of lateral
+     * chromatic aberration.
+     *
+     * The ACES fit here is Stephen Hill's, with the real input/output matrices
+     * rather than the luminance-only approximation — this scene is almost
+     * entirely bright specular highlights on brass and glass, which is exactly
+     * where the cheap fit oversaturates into orange.
+     */
+    const val COMPOSITE_FRAG = """
+in vec2 vUv;
+out vec4 oColour;
+uniform sampler2D uHdr;
+uniform sampler2D uBloom;
+uniform float uExposure;
+uniform float uBloomAmount;
+uniform float uVignette;
+uniform float uGrain;
+uniform float uChroma;
+uniform float uTime;
+
+const mat3 ACESInput = mat3(
+    0.59719, 0.07600, 0.02840,
+    0.35458, 0.90834, 0.13383,
+    0.04823, 0.01566, 0.83777);
+const mat3 ACESOutput = mat3(
+     1.60475, -0.10208, -0.00327,
+    -0.53108,  1.10813, -0.07276,
+    -0.07367, -0.00605,  1.07602);
+
+vec3 RRTAndODTFit(vec3 v) {
+    vec3 a = v * (v + 0.0245786) - 0.000090537;
+    vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+    return a / b;
+}
+
+vec3 acesFitted(vec3 c) {
+    c = ACESInput * c;
+    c = RRTAndODTFit(c);
+    c = ACESOutput * c;
+    return clamp(c, 0.0, 1.0);
+}
+
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+void main() {
+    vec2 uv = vUv;
+    vec2 d = uv - 0.5;
+    float r2 = dot(d, d);
+
+    vec2 off = d * uChroma * r2;
+    vec3 hdr;
+    hdr.r = texture(uHdr, uv + off).r;
+    hdr.g = texture(uHdr, uv).g;
+    hdr.b = texture(uHdr, uv - off).b;
+
+    hdr += texture(uBloom, uv).rgb * uBloomAmount;
+    hdr *= uExposure;
+
+    vec3 col = acesFitted(hdr);
+    col *= clamp(1.0 - uVignette * r2 * 2.0, 0.0, 1.0);
+    col += (hash(uv * 1024.0 + uTime) - 0.5) * uGrain;
+
+    // Linear to sRGB. The default framebuffer is not sRGB-encoded here, so
+    // this has to be done by hand or everything comes out washed and pale.
+    col = mix(col * 12.92,
+              1.055 * pow(max(col, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055,
+              step(vec3(0.0031308), col));
+    oColour = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+"""
+}
