@@ -11,6 +11,7 @@ import com.cuppasoup.tardis.mesh.PartSink
 import com.cuppasoup.tardis.mesh.ProfilePoint
 import com.cuppasoup.tardis.render.Material
 import com.cuppasoup.tardis.render.Materials
+import com.cuppasoup.tardis.world.Doorway
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -210,16 +211,25 @@ object ConsoleRoomBuilder {
         s.translate(0f, WALL_HEIGHT * 0.5f, WALL_RADIUS)
 
         // Surround, left as an opening in the middle for the portal.
-        val openW = 1.42f
-        val openH = 2.62f
+        //
+        // The size is not this room's to choose: it is the police box's
+        // doorway seen from the inside, so it comes from Doorway and a test
+        // holds the two ends to the same number. Get them out of step and a
+        // step through the wide edge of one lands inside the other's wall.
+        val openW = Doorway.WIDTH
+        val openH = Doorway.HEIGHT
         for (sx in intArrayOf(-1, 1)) {
             val w = (bayWidth - openW) * 0.5f
             s.push().translate(sx * (openW + w) * 0.5f, 0f, 0f)
-            s.m(Materials.ROUNDEL_WALL).box(w * 0.98f, WALL_HEIGHT, 0.28f)
+            s.m(Materials.ROUNDEL_WALL).box(w, WALL_HEIGHT, 0.28f)
             s.pop()
         }
-        s.push().translate(0f, (openH + WALL_HEIGHT * 0.5f) * 0.5f + 0.02f, 0f)
-        s.m(Materials.ROUNDEL_WALL).box(openW, WALL_HEIGHT * 0.5f - openH * 0.5f, 0.28f)
+        // Head over the opening, spanning from its top to the top of the wall.
+        // Local y is measured from the wall's centre, so the opening's top sits
+        // at openH - WALL_HEIGHT/2.
+        val openTop = openH - WALL_HEIGHT * 0.5f
+        s.push().translate(0f, (openTop + WALL_HEIGHT * 0.5f) * 0.5f, 0f)
+        s.m(Materials.ROUNDEL_WALL).box(openW, WALL_HEIGHT * 0.5f - openTop, 0.28f)
         s.pop()
 
         // Heavy brass door casing.
@@ -250,7 +260,11 @@ object ConsoleRoomBuilder {
     /** Curved ribs arcing from the deck edge up to the ceiling ring. */
     private fun ribs(s: PartSink) {
         for (i in 0 until 6) {
-            val a = i * (TAU / 6f) + (TAU / 12f)
+            // Offset so no rib arcs across the door bay. The ribs use x = cos a,
+            // z = sin a, so the doorway out at +Z is a = TAU/4 — which the old
+            // offset landed a rib squarely on top of, straight across the way
+            // out of the ship.
+            val a = i * (TAU / 6f) + (TAU / 6f)
             val path = ArrayList<Vec3>()
             for (k in 0..14) {
                 val t = k / 14f

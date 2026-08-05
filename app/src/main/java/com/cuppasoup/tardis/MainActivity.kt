@@ -51,19 +51,31 @@ class MainActivity : Activity() {
     override fun onPause() { view.onPause(); super.onPause() }
 }
 
-/** GL surface with drag-to-orbit and pinch-to-dolly. */
+/**
+ * GL surface with drag-to-orbit, pinch-to-dolly, and hold-to-walk.
+ *
+ * The walk is a placeholder. The Doctor is the next piece of work and will take
+ * over movement entirely; until then this is here so the doorway can actually
+ * be walked through, because a portal you cannot cross is a portal you cannot
+ * judge.
+ */
 @SuppressLint("ViewConstructor")
 class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
 
     private val renderer = SceneRenderer()
     private var lastX = 0f
     private var lastY = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
     private var pinch = 0f
 
     init {
         setEGLContextClientVersion(3)
-        // 24-bit depth and no stencil yet; the portal pass will want stencil later.
-        setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        // The portal's stencil lives on the offscreen HDR target, not here, but
+        // asking for stencil on the window config too keeps the two consistent
+        // and costs nothing on any device that renders this scene at all.
+        setEGLConfigChooser(8, 8, 8, 8, 24, 8)
         preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
@@ -72,8 +84,15 @@ class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { lastX = e.x; lastY = e.y }
-            MotionEvent.ACTION_POINTER_DOWN -> pinch = spread(e)
+            MotionEvent.ACTION_DOWN -> {
+                lastX = e.x; lastY = e.y
+                downX = e.x; downY = e.y
+                downAt = System.currentTimeMillis()
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                pinch = spread(e)
+                renderer.walking = false
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (e.pointerCount >= 2) {
                     val d = spread(e)
@@ -81,19 +100,32 @@ class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
                         renderer.distance *= (pinch / d)
                     }
                     pinch = d
+                    renderer.walking = false
                 } else {
                     val dx = e.x - lastX
                     val dy = e.y - lastY
                     lastX = e.x; lastY = e.y
                     renderer.orbit -= dx * 0.35f * DEG
                     renderer.pitch += dy * 0.25f * DEG
+                    // Held roughly still for a moment: that is a walk, not a drag.
+                    val moved = hypot(e.x - downX, e.y - downY)
+                    renderer.walking =
+                        moved < HOLD_SLOP && System.currentTimeMillis() - downAt > HOLD_MS
                 }
             }
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> pinch = 0f
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pinch = 0f
+                renderer.walking = false
+            }
         }
         return true
     }
 
     private fun spread(e: MotionEvent): Float =
         if (e.pointerCount < 2) 0f else hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1))
+
+    private companion object {
+        const val HOLD_MS = 260L
+        const val HOLD_SLOP = 36f
+    }
 }
