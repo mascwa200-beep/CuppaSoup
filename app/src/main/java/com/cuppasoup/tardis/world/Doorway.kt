@@ -78,12 +78,10 @@ object Doorway {
      * interior convention and the two normals both point along the direction
      * of travel — which is what [Portal] requires.
      *
-     * The plane sits at the *inner* face of the door leaves, not the outer
-     * skin of the box. That puts the leaves themselves on the far side of the
-     * clip, so with the doors shut someone standing in the console room looks
-     * out and sees the backs of the police box doors — which is exactly what
-     * they should see, and it falls out of the geometry rather than being
-     * special-cased.
+     * The plane sits in the box's door opening, just behind its outer skin, so
+     * the reveals around the opening survive the clip and frame the view the
+     * way a doorway should. The leaves are not here at all — they hang in the
+     * console room, on the other side of this portal.
      *
      * It is lifted by the height of the box's kerb, because the doors start at
      * the top of it rather than at ground level. The transform is rigid, so
@@ -96,7 +94,7 @@ object Doorway {
         Vec3(
             EXTERIOR_ORIGIN.x,
             EXTERIOR_ORIGIN.y + PoliceBox.PLINTH_TOP + CENTRE_Y,
-            EXTERIOR_ORIGIN.z + PoliceBox.DEPTH * 0.5f - PoliceBox.DOOR_PLANE_INSET
+            EXTERIOR_ORIGIN.z + PoliceBox.DEPTH * 0.5f - 0.050f
         ),
         Vec3(0f, 0f, 1f),
         WIDTH, HEIGHT

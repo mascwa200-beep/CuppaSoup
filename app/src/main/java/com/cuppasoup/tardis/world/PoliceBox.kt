@@ -14,11 +14,21 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The box, with its doors able to swing.
+ * The box, and the doors that belong to it.
  *
- * [shell] is everything fixed. The two leaves are separate so the renderer can
- * hinge them, because the doors are what gate the portal: shut, the box is
- * ordinary geometry and there is nothing to render through.
+ * [shell] is the police box, and it lives in the destination. The two leaves do
+ * **not**: they hang in the console room, hinged on the jambs of the interior
+ * doorway, and they swing back into the room.
+ *
+ * That split is not a rendering trick, it is the show's own anatomy. Since 2005
+ * there are no secondary doors — the police box doors open directly into the
+ * console room, and they open inwards. So there is one pair of doors, they are
+ * on the room's side of the doorway, and their outward face is what the
+ * universe sees when they are shut.
+ *
+ * It also falls out cleanly: shut, the leaves sit just inside the aperture and
+ * occlude the portal by ordinary depth testing, so no special case is needed to
+ * stop you seeing through a closed door.
  */
 class PoliceBoxModel(
     val shell: List<Part>,
@@ -37,9 +47,10 @@ class PoliceBoxModel(
     /**
      * Transform for a leaf at [open] (0 shut, 1 fully open).
      *
-     * The doors open outward, away from the ship, which keeps them clear of
-     * the portal plane at every angle — a leaf swinging inward would pass
-     * through the aperture and get sliced by the oblique clip.
+     * Inward, into the console room. Because the leaves are already room
+     * geometry, swinging them that way moves them further from the portal
+     * plane rather than through it — the arrangement the show uses turns out
+     * to be the one that renders cleanly too.
      */
     fun leafTransform(hinge: Vec3, sign: Float, open: Float, out: Mat4 = Mat4()): Mat4 {
         out.identity()
@@ -96,21 +107,38 @@ object PoliceBox {
     /** Corner post section. */
     const val POST = 0.09f
 
-    /** How far the door leaves sit in front of the portal plane. */
-    const val DOOR_PLANE_INSET = 0.06f
-
     /** Fully-open swing angle. */
     const val DOOR_SWING = 105f * (PI / 180f)
 
     /**
-     * Which way each leaf turns to open outward.
+     * Which way each leaf turns to open **inward**.
      *
-     * Outward matters: a leaf swinging into the box would pass through the
-     * portal plane and be sliced in half by the oblique clip the moment anyone
-     * looked out through the doors. A test holds both leaves to it.
+     * Real police boxes open outwards. The TARDIS does not, and never has —
+     * the Doctor pushes, and the show made a running joke of it: the "PULL TO
+     * OPEN" on the front is an instruction for the telephone panel, not for
+     * the doors, which is the point the ship itself makes in The Doctor's Wife.
+     *
+     * This is why the leaves live in the console room rather than in the box
+     * (see [PoliceBoxModel]), and it is what an earlier version of this file
+     * got backwards for the convenience of the portal clip.
      */
-    const val LEFT_LEAF_SIGN = -1f
-    const val RIGHT_LEAF_SIGN = 1f
+    const val LEFT_LEAF_SIGN = 1f
+    const val RIGHT_LEAF_SIGN = -1f
+
+    /** Thickness of a door leaf. */
+    const val DOOR_THICKNESS = 0.062f
+
+    /**
+     * How far a shut leaf's outer face sits behind the portal plane.
+     *
+     * It has to clear the leaf's own joinery, not just the leaf. The panel
+     * frames stand [PROUD] off the face and the badge and notice stand off
+     * that again, and anything poking past the plane is sliced off by the
+     * oblique clip — which is what stripped the shut doors back to bare slabs
+     * the first time. Setting them into the reveal is also what a door in a
+     * frame actually does.
+     */
+    private const val DOOR_CLEARANCE = 0.078f
 
     /** Clear width between the corner posts — what the faces have to fit into. */
     const val CLEAR_WIDTH = WIDTH - POST * 2f
@@ -169,11 +197,14 @@ object PoliceBox {
         s.pop()
         val shell = s.build()
 
-        // Hinges on the outer edge of each leaf, on the door plane.
-        val leafW = Doorway.WIDTH * 0.5f
-        val zPlane = o.z + DEPTH * 0.5f - DOOR_PLANE_INSET
-        val leftHinge = Vec3(o.x - leafW, o.y, zPlane)
-        val rightHinge = Vec3(o.x + leafW, o.y, zPlane)
+        // The leaves hang in the *console room*, not in the box. Their hinges
+        // are the jambs of the interior doorway, and they swing back into the
+        // room from there.
+        val inside = Doorway.interiorPortal()
+        val jamb = Doorway.WIDTH * 0.5f
+        val zPlane = inside.position.z - DOOR_CLEARANCE
+        val leftHinge = Vec3(inside.position.x - jamb, inside.position.y, zPlane)
+        val rightHinge = Vec3(inside.position.x + jamb, inside.position.y, zPlane)
 
         return PoliceBoxModel(
             shell,
@@ -350,32 +381,35 @@ object PoliceBox {
         val s = PartSink(prefix)
         val leafW = Doorway.WIDTH * 0.5f
         val openH = Doorway.HEIGHT
-        val o = Doorway.EXTERIOR_ORIGIN
 
         s.push()
-        // Centre of the leaf: half its width inboard of the hinge.
+        // Centre of the leaf: half its width inboard of its hinge, and set
+        // back from the doorway plane by its own thickness so the shut door
+        // sits inside the room rather than in the aperture itself.
         s.translate(
-            o.x + sign * leafW * 0.5f,
-            o.y + PLINTH_TOP + openH * 0.5f,
-            hinge.z + DOOR_PLANE_INSET * 0.5f
+            hinge.x - sign * leafW * 0.5f,
+            hinge.y,
+            hinge.z - DOOR_THICKNESS * 0.5f
         )
 
-        // The leaf itself, then the same joinery as every other face.
-        s.m(Materials.PAINT_BLUE).box(leafW - 0.006f, openH, DOOR_PLANE_INSET)
-        s.push().translate(0f, 0f, DOOR_PLANE_INSET * 0.5f)
+        // The leaf itself, then the same joinery as every other face. The
+        // outward side is the one the world sees when the doors are shut, so
+        // it is the side that carries the police box.
+        s.m(Materials.PAINT_BLUE).box(leafW - 0.006f, openH, DOOR_THICKNESS)
+        s.push().translate(0f, 0f, DOOR_THICKNESS * 0.5f)
         panelledColumn(s, leafW - 0.006f, openH)
         s.pop()
 
-        // And again on the back. An open door shows its inside face for as long
-        // as it stands open, which is most of the time — a blank slab there
-        // undoes the joinery on every other surface of the box.
+        // And again on the back, which faces the console room — an open door
+        // shows its inside face for as long as it stands open, and a blank slab
+        // there undoes the joinery on every other surface of the ship.
         s.push()
-        s.translate(0f, 0f, -DOOR_PLANE_INSET * 0.5f)
+        s.translate(0f, 0f, -DOOR_THICKNESS * 0.5f)
         s.rotateY(PI)
         panelledColumn(s, leafW - 0.006f, openH, glazed = false)
         s.pop()
 
-        val faceZ = DOOR_PLANE_INSET * 0.5f + PROUD
+        val faceZ = DOOR_THICKNESS * 0.5f + PROUD
         val l = ColumnLayout(openH)
         // The notices sit on the upper panel, under the window, where they are
         // at eye height rather than round your knees.

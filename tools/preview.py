@@ -440,7 +440,7 @@ def leaf_models(open_amount):
             name, hx, hy, hz, sign, swing = f[0], *[float(x) for x in f[1:]]
             t = np.identity(4, dtype="f4"); t[:3, 3] = (hx, hy, hz)
             ti = np.identity(4, dtype="f4"); ti[:3, 3] = (-hx, -hy, -hz)
-            out["ext:" + name] = (t @ rotate_y(sign * open_amount * swing) @ ti).astype("f4")
+            out[name] = (t @ rotate_y(sign * open_amount * swing) @ ti).astype("f4")
     return out
 
 
@@ -557,10 +557,13 @@ void main(){
         0.05, 900.0, (0.0, 1.3, -420.0), 6.5, 14.0, (-0.42, -0.58, -0.34),
     )
     leaves = leaf_models(args.doors)
+    leaf_parts = []
     for p in parts:
-        s = exterior if p.group.startswith("ext:") else interior
         if p.group in leaves:
             p.model = leaves[p.group]
+            leaf_parts.append(p)
+            continue
+        s = exterior if p.group.startswith("ext:") else interior
         (s.opaque if p.alpha >= 0.999 else s.trans).append(p)
 
     interior.lights = [
@@ -619,6 +622,19 @@ void main(){
     quad = ctx.vertex_array(post_prog, [])
     quad_bright = ctx.vertex_array(bright_prog, [])
     quad_blur = ctx.vertex_array(blur_prog, [])
+
+    # The door leaves sit on the portal itself, so they belong to whichever
+    # space the camera is standing in — lit by that world, never seen through
+    # the doorway from the far side. Mirrors what SceneRenderer does.
+    shot_space = SHOTS.get(args.shot, SHOTS["hero"])[3]
+    if leaf_parts:
+        home = exterior if shot_space == "exterior" else interior
+        if shot_space == "exterior" and inside_portal is not None:
+            t = inside_portal.transform()
+            for p in leaf_parts:
+                p.model = (t @ p.model).astype("f4")
+        for p in leaf_parts:
+            (home.opaque if p.alpha >= 0.999 else home.trans).append(p)
 
     shot = SHOTS.get(args.shot, SHOTS["hero"])
     eye, target, fov, space_name = shot

@@ -58,8 +58,10 @@ class DumpForPreview {
         // the preview can render both spaces and the doorway between them.
         for (p in dest.parts) parts.add("ext:dest" to p)
         for (p in box.shell) parts.add("ext:box" to p)
-        for (p in box.leftLeaf) parts.add("ext:leafL" to p)
-        for (p in box.rightLeaf) parts.add("ext:leafR" to p)
+        // The leaves are console room geometry — they hang on the interior
+        // doorway and swing into the room, so they belong to the near space.
+        for (p in box.leftLeaf) parts.add("leafL" to p)
+        for (p in box.rightLeaf) parts.add("leafR" to p)
 
         val f = File(outDir(), "console.bin")
         DataOutputStream(f.outputStream().buffered(1 shl 20)).use { o ->

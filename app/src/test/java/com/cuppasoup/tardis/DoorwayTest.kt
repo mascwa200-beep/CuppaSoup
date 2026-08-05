@@ -87,11 +87,14 @@ class DoorwayTest {
     }
 
     @Test
-    fun bothLeavesSwingOutward() {
+    fun bothLeavesSwingInwardIntoTheConsoleRoom() {
         val box = PoliceBox.build()
-        val plane = Doorway.exteriorPortal().position.z
+        // The leaves hang in the console room, so they are tested against the
+        // *interior* doorway. Inward means away from the destination, which is
+        // the -Z side of that plane.
+        val plane = Doorway.interiorPortal().position.z
 
-        // A point out at the leading edge of each leaf, on the door plane.
+        // A point out at the leading edge of each leaf, level with the handle.
         val leafW = Doorway.WIDTH * 0.5f
         val leftTip = Vec3(box.leftHinge.x + leafW, 1.0f, plane)
         val rightTip = Vec3(box.rightHinge.x - leafW, 1.0f, plane)
@@ -101,15 +104,43 @@ class DoorwayTest {
                 .transformPoint(leftTip)
             val r = box.leafTransform(box.rightHinge, PoliceBox.RIGHT_LEAF_SIGN, open, Mat4())
                 .transformPoint(rightTip)
+            // Real police boxes open outwards. The TARDIS never has — the
+            // Doctor pushes, and an earlier version of this test enforced the
+            // opposite for the renderer's convenience.
             assertTrue(
-                "left leaf must open away from the ship at $open, got z=${l.z} vs plane $plane",
-                l.z > plane
+                "left leaf must open into the room at $open, got z=${l.z} vs plane $plane",
+                l.z < plane
             )
             assertTrue(
-                "right leaf must open away from the ship at $open, got z=${r.z} vs plane $plane",
-                r.z > plane
+                "right leaf must open into the room at $open, got z=${r.z} vs plane $plane",
+                r.z < plane
             )
         }
+    }
+
+    @Test
+    fun theLeavesHangInTheConsoleRoomNotInTheBox() {
+        // Since 2005 there are no secondary doors: the police box doors open
+        // straight into the console room. So the leaves belong to the room's
+        // space, hundreds of metres from the box's own shell.
+        val box = PoliceBox.build()
+        val inside = Doorway.interiorPortal()
+        for (h in listOf(box.leftHinge, box.rightHinge)) {
+            // Set back into the reveal so the leaf's own joinery clears the
+            // portal plane, but still inside the depth of the doorway itself.
+            val setback = inside.position.z - h.z
+            assertTrue("hinge $h should sit in the doorway reveal", setback in 0.02f..0.14f)
+            assertTrue(
+                "hinge $h must not be out at the box",
+                h.distance(Doorway.EXTERIOR_ORIGIN) > 100f
+            )
+        }
+        // And they hinge on the jambs, so a shut pair exactly fills the opening.
+        assertEquals(
+            Doorway.WIDTH.toDouble(),
+            kotlin.math.abs(box.rightHinge.x - box.leftHinge.x).toDouble(),
+            1e-4
+        )
     }
 
     @Test

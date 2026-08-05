@@ -68,6 +68,17 @@ private class Space(
 ) {
     val opaque = ArrayList<Drawable>()
     val transparent = ArrayList<Drawable>()
+
+    /**
+     * Geometry drawn only when the camera is in this space, never through a
+     * portal from the other side.
+     *
+     * The door leaves sit exactly on the portal, so both spaces own a copy and
+     * each is right only for a viewer standing in that space — the copy out in
+     * the destination is lit by the sun, the one in the room by the rotor. Draw
+     * the far copy through the portal and you get a door lit by the wrong world.
+     */
+    val nearOnly = ArrayList<Drawable>()
     val lightPosRange = FloatArray(SceneRenderer.MAX_LIGHTS * 4)
     val lightColour = FloatArray(SceneRenderer.MAX_LIGHTS * 4)
     var lightCount = 0
@@ -154,6 +165,9 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private val rotorMat = Mat4()
     private val leftLeafMat = Mat4()
     private val rightLeafMat = Mat4()
+    private val leftLeafExtMat = Mat4()
+    private val rightLeafExtMat = Mat4()
+    private val doorXform = Mat4()
 
     private var width = 1
     private var height = 1
@@ -272,8 +286,16 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         for (p in destParts) add(exterior, p) { identity }
         for (p in box.shell) add(exterior, p) { identity }
-        for (p in box.leftLeaf) add(exterior, p) { leftLeafMat }
-        for (p in box.rightLeaf) add(exterior, p) { rightLeafMat }
+        // The doors are console room geometry, not box geometry: since 2005 the
+        // police box doors *are* the console room doors, and they open inwards.
+        //
+        // A copy also lives in the destination, in the same physical place by
+        // way of the portal transform, so that someone outside sees them lit by
+        // that world's sun rather than by the room's rotor.
+        for (p in box.leftLeaf) addNearOnly(interior, p) { leftLeafMat }
+        for (p in box.rightLeaf) addNearOnly(interior, p) { rightLeafMat }
+        for (p in box.leftLeaf) addNearOnly(exterior, p) { leftLeafExtMat }
+        for (p in box.rightLeaf) addNearOnly(exterior, p) { rightLeafExtMat }
 
         // The rotor is the key light of the room; it is why the brass reads.
         interior.pushLight(Vec3(0f, 2.30f, 0f), Vec3(6.0f, 15.0f, 20.0f), 11f, true)
@@ -313,6 +335,11 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private fun add(space: Space, part: Part, transform: () -> Mat4) {
         val d = Drawable(GlMesh(part.mesh), part.material, transform)
         if (part.material.isTransparent) space.transparent.add(d) else space.opaque.add(d)
+        triangleCount += part.mesh.triangleCount
+    }
+
+    private fun addNearOnly(space: Space, part: Part, transform: () -> Mat4) {
+        space.nearOnly.add(Drawable(GlMesh(part.mesh), part.material, transform))
         triangleCount += part.mesh.triangleCount
     }
 
@@ -360,6 +387,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
         doorsOpen += (want - doorsOpen) * minOf(1f, dt * 2.2f)
         box.leafTransform(box.leftHinge, PoliceBox.LEFT_LEAF_SIGN, doorsOpen, leftLeafMat)
         box.leafTransform(box.rightHinge, PoliceBox.RIGHT_LEAF_SIGN, doorsOpen, rightLeafMat)
+        // The destination's copy is the room's, carried across the doorway.
+        interior.portal?.transform(doorXform)
+        leftLeafExtMat.set(doorXform).mul(leftLeafMat)
+        rightLeafExtMat.set(doorXform).mul(rightLeafMat)
 
         updateCamera(dt)
 
@@ -382,13 +413,17 @@ class SceneRenderer : GLSurfaceView.Renderer {
         GLES30.glDisable(GLES30.GL_STENCIL_TEST)
 
         beginSpace(p, current, viewProj, eye)
-        drawSpace(p, current)
+        drawSpace(p, current, near = true)
 
         // ------------------------------------------------------ portal pass
         val nearPortal = current.portal
         val farPortal = nearPortal?.linked
         val far = if (current === interior) exterior else interior
-        if (nearPortal != null && farPortal != null && doorsOpen > 0.02f) {
+        // Not gated on the doors any more. Shut, the leaves sit just inside the
+        // aperture and fail the stencil pass's depth test on their own, so the
+        // portal costs nothing and a closed door is opaque because it is a
+        // door — not because a flag says so.
+        if (nearPortal != null && farPortal != null) {
             renderPortal(p, nearPortal, farPortal, far, target)
         }
 
@@ -484,7 +519,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         p.use()
         beginSpace(p, farSpace, portalViewProj, tmpV)
-        drawSpace(p, farSpace)
+        drawSpace(p, farSpace, near = false)
 
         GLES30.glDisable(GLES30.GL_STENCIL_TEST)
         GLES30.glStencilMask(0xFF)
@@ -513,8 +548,9 @@ class SceneRenderer : GLSurfaceView.Renderer {
         p.set("uEnvExposure", e.exposure)
     }
 
-    private fun drawSpace(p: GlProgram, space: Space) {
+    private fun drawSpace(p: GlProgram, space: Space, near: Boolean) {
         for (d in space.opaque) drawOne(p, d)
+        if (near) for (d in space.nearOnly) drawOne(p, d)
 
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -655,7 +691,8 @@ class SceneRenderer : GLSurfaceView.Renderer {
         for (s in listOf(interior, exterior)) {
             for (d in s.opaque) d.mesh.dispose()
             for (d in s.transparent) d.mesh.dispose()
-            s.opaque.clear(); s.transparent.clear()
+            for (d in s.nearOnly) d.mesh.dispose()
+            s.opaque.clear(); s.transparent.clear(); s.nearOnly.clear()
         }
         apertureInterior?.dispose(); apertureExterior?.dispose()
         pbr?.dispose(); depthOnly?.dispose(); farDepth?.dispose()
