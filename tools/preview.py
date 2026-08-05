@@ -479,7 +479,17 @@ SHOTS = {
     "threshold": ((0.0, 1.45, 5.75), (0.0, 1.20, 6.9), 70.0, "interior"),
 
     # And from the other side: the box in its landscape, doors open.
-    "outside":   ((3.6, 1.9, -415.0), (0.0, 1.4, -420.0), 46.0, "exterior"),
+    "outside":   ((3.6, 1.9, -414.6), (0.0, 1.5, -420.0), 46.0, "exterior"),
+    # Square on to the doors, doors shut: the shot that judges the joinery.
+    "boxface":   ((0.0, 1.55, -415.9), (0.0, 1.55, -420.0), 42.0, "exterior"),
+    # Close on the sign band, to read the lettering at the size it will be seen.
+    "boxsign":   ((0.0, 2.42, -417.5), (0.0, 2.32, -420.0), 26.0, "exterior"),
+    # Close on the left door: telephone notice, handle, window.
+    "boxdoor2":  ((-0.55, 1.35, -417.4), (-0.30, 1.25, -420.0), 30.0, "exterior"),
+    # Close on the right door: St John badge and lock.
+    "boxbadge":  ((0.55, 1.35, -417.4), (0.30, 1.25, -420.0), 30.0, "exterior"),
+    # Three-quarter, to judge the roof stack and lamp against the sky.
+    "boxtop":    ((2.2, 3.3, -417.4), (0.0, 2.55, -420.0), 40.0, "exterior"),
     "boxdoor":   ((0.0, 1.30, -417.6), (0.0, 1.05, -420.0), 55.0, "exterior"),
     "landscape": ((14.0, 6.5, -404.0), (0.0, 1.6, -420.0), 44.0, "exterior"),
 }

@@ -28,12 +28,18 @@ import kotlin.math.sin
 object Doorway {
 
     /** Clear width of the opening — both leaves. */
-    const val WIDTH = 1.06f
+    const val WIDTH = 1.18f
 
     /** Clear height of the opening. */
-    const val HEIGHT = 1.96f
+    const val HEIGHT = 2.00f
 
-    /** Height of the aperture's centre above the floor on either side. */
+    /**
+     * Height of the aperture's centre above the floor on either side.
+     *
+     * The box's doors start at the top of its kerb rather than at ground
+     * level, so the exterior aperture is lifted by that much and the interior
+     * floor lines up with the threshold.
+     */
     const val CENTRE_Y = HEIGHT * 0.5f
 
     /**
@@ -78,12 +84,18 @@ object Doorway {
      * out and sees the backs of the police box doors — which is exactly what
      * they should see, and it falls out of the geometry rather than being
      * special-cased.
+     *
+     * It is lifted by the height of the box's kerb, because the doors start at
+     * the top of it rather than at ground level. The transform is rigid, so
+     * that offset survives the crossing intact: the console room floor lines
+     * up with the threshold, and the ground outside sits a step below it —
+     * which is what a doorstep is.
      */
     fun exteriorPortal(): Portal = Portal(
         "exterior_doors",
         Vec3(
             EXTERIOR_ORIGIN.x,
-            EXTERIOR_ORIGIN.y + CENTRE_Y,
+            EXTERIOR_ORIGIN.y + PoliceBox.PLINTH_TOP + CENTRE_Y,
             EXTERIOR_ORIGIN.z + PoliceBox.DEPTH * 0.5f - PoliceBox.DOOR_PLANE_INSET
         ),
         Vec3(0f, 0f, 1f),

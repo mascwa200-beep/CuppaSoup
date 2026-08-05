@@ -126,9 +126,17 @@ class DoorwayTest {
         // If this drifts the illusion goes with it: the whole point is that the
         // thing outside is a box a person could stand in, and the room through
         // its doors is not.
-        assertEquals(1.37, PoliceBox.WIDTH.toDouble(), 0.05)
-        assertEquals(1.37, PoliceBox.DEPTH.toDouble(), 0.05)
-        assertTrue("about three metres to the lamp", PoliceBox.LAMP_TOP in 2.8f..3.2f)
+        //
+        // The reference is the prop: 1.535 m square, 3.05 m to the top of the
+        // lamp. It was built 1.37 m square once, which left the silhouette a
+        // head too narrow — the one thing everybody recognises it by.
+        assertEquals(1.535, PoliceBox.WIDTH.toDouble(), 0.02)
+        assertEquals(1.535, PoliceBox.DEPTH.toDouble(), 0.02)
+        assertEquals(3.05, PoliceBox.LAMP_TOP.toDouble(), 0.02)
+        // The stack has to add up: kerb, body, signs, roof, lamp, in order.
+        assertTrue("sign band sits above the body", PoliceBox.SIGN_TOP > PoliceBox.BODY_TOP)
+        assertTrue("roof sits above the signs", PoliceBox.ROOF_TOP > PoliceBox.SIGN_TOP)
+        assertTrue("lamp sits above the roof", PoliceBox.LAMP_TOP > PoliceBox.ROOF_TOP)
 
         // The console room it opens onto is vastly larger. Stated as a test
         // because it is the claim the game is making.
@@ -143,6 +151,6 @@ class DoorwayTest {
         assertTrue("shell has geometry", box.shell.isNotEmpty())
         assertTrue("both leaves exist", box.leftLeaf.isNotEmpty() && box.rightLeaf.isNotEmpty())
         assertTrue("the box is lit", box.lights.isNotEmpty())
-        assertTrue("triangle budget is sane for a phone", box.triangleCount in 200..60_000)
+        assertTrue("triangle budget is sane for a phone, got ${box.triangleCount}", box.triangleCount in 2_000..90_000)
     }
 }

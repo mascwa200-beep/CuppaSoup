@@ -129,11 +129,48 @@ object Materials {
         alpha = 0.42f, transmission = 0.6f, pattern = Material.Pattern.GLASS
     )
 
+    /**
+     * The 2010 box. A deeper cobalt than the 2005 one, and gloss rather than
+     * flat — the clear coat is what makes it read as painted timber under a
+     * hard sun instead of coloured plastic.
+     */
     val PAINT_BLUE = Material(
-        "paint_blue", rgb(28, 58, 96), 0f, 0.34f,
-        pattern = Material.Pattern.PAINT_WORN, tiling = 4f, clearCoat = 0.7f, clearCoatRoughness = 0.14f
+        "paint_blue", rgb(24, 62, 116), 0f, 0.34f,
+        pattern = Material.Pattern.PAINT_WORN, tiling = 5f,
+        clearCoat = 0.45f, clearCoatRoughness = 0.24f, normalStrength = 0.7f
     )
     val PAINT_CREAM = Material("paint_cream", rgb(224, 214, 186), 0f, 0.38f, pattern = Material.Pattern.PAINT_WORN, tiling = 4f)
+
+    /** Window frames and glazing bars — white, and worn where hands and weather reach. */
+    val PAINT_WHITE_TRIM = Material(
+        "paint_white", rgb(232, 230, 224), 0f, 0.36f,
+        pattern = Material.Pattern.PAINT_WORN, tiling = 7f,
+        clearCoat = 0.5f, clearCoatRoughness = 0.16f, normalStrength = 0.8f
+    )
+
+    /** The sign ground. Black, and matte so the white lettering carries. */
+    val SIGN_BLACK = Material(
+        "sign_black", rgb(16, 16, 18), 0f, 0.52f,
+        pattern = Material.Pattern.PAINT_WORN, tiling = 6f, normalStrength = 0.5f
+    )
+
+    /** Sign lettering: white, lit from behind by the fascia lamps. */
+    val SIGN_WHITE = Material(
+        "sign_white", rgb(242, 240, 232), 0f, 0.42f,
+        emissive = Vec3(0.55f, 0.52f, 0.44f), pattern = Material.Pattern.PAINT_WORN, tiling = 8f
+    )
+
+    /**
+     * Window glazing.
+     *
+     * Frosted and faintly lit from within, because the box is never dark
+     * inside — that glow through the windows is half of why it reads as
+     * occupied rather than as a prop standing in a field.
+     */
+    val WINDOW_FROSTED = Material(
+        "window_frosted", rgb(206, 214, 218), 0f, 0.44f,
+        emissive = Vec3(0.50f, 0.56f, 0.62f), pattern = Material.Pattern.CERAMIC, tiling = 5f
+    )
 
     // ------------------------------------------------------------- the ship
 
