@@ -158,6 +158,47 @@ object Materials {
     val FLOOR_GLOW = Material("floor_glow", rgb(96, 104, 112), 0f, 0.55f, emissive = Vec3(0.16f, 0.19f, 0.24f))
     val SCREEN = Material("screen", rgb(40, 60, 70), 0f, 0.14f, emissive = Vec3(0.5f, 1.6f, 1.9f))
 
+    // ------------------------------------------------------------ the box
+
+    /** The lit "POLICE PUBLIC CALL BOX" fascia — warm, and dimmer than it looks in photographs. */
+    val SIGN_LIT = Material(
+        "sign_lit", rgb(238, 231, 208), 0f, 0.34f,
+        emissive = Vec3(1.05f, 0.94f, 0.72f), pattern = Material.Pattern.PAINT_WORN, tiling = 3f
+    )
+
+    /** The roof lamp. The one thing on the box that has to carry across a landscape. */
+    val LAMP_GLOW = Material(
+        "lamp_glow", rgb(255, 244, 222), 0f, 0.08f,
+        emissive = Vec3(5.4f, 4.8f, 3.8f), alpha = 0.62f, transmission = 0.7f
+    )
+
+    /** Ground at the destination — dry, dusty, and not competing with the box. */
+    val GROUND = Material(
+        "ground", rgb(104, 92, 74), 0f, 0.92f,
+        pattern = Material.Pattern.CAST, tiling = 240f, normalStrength = 0.55f
+    )
+
+    /**
+     * Sky bands.
+     *
+     * The dome is split into latitude bands, each its own material, because a
+     * flat emissive dome reads as a painted wall. Interpolating a handful of
+     * bands costs nothing and gives a real horizon-to-zenith falloff without
+     * touching the shader.
+     */
+    fun skyBand(t: Float): Material {
+        // Scaled to sit a few times above a sunlit surface, not ten times: the
+        // sky should read as bright, and the ground under it should still read.
+        val horizon = Vec3(0.82f, 0.90f, 1.06f)
+        val zenith = Vec3(0.10f, 0.22f, 0.62f)
+        val e = Vec3(
+            horizon.x + (zenith.x - horizon.x) * t,
+            horizon.y + (zenith.y - horizon.y) * t,
+            horizon.z + (zenith.z - horizon.z) * t
+        )
+        return Material("sky_$t", Vec3(0f, 0f, 0f), 0f, 1f, reflectance = 0f, emissive = e)
+    }
+
     val ALL: List<Material> = listOf(
         BRASS, BRASS_WORN, COPPER, STEEL, STEEL_DARK, IRON_CAST, CHROME, GOLD_TRIM, ALUMINIUM,
         OAK, OAK_DARK, BAKELITE_BLACK, BAKELITE_RED, BAKELITE_CREAM, RUBBER, LEATHER, CERAMIC,

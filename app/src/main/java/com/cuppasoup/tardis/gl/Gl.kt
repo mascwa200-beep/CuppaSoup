@@ -136,7 +136,23 @@ class GlMesh(data: MeshData) {
 }
 
 /** An off-screen target. HDR when [halfFloat], plain depth when colour is not wanted. */
-class GlTarget(val width: Int, val height: Int, halfFloat: Boolean, depth: Boolean, colour: Boolean = true) {
+/**
+ * An offscreen render target.
+ *
+ * [stencil] is not cosmetic. Every 3D pass in this game renders into one of
+ * these rather than into the default framebuffer, so the stencil bits
+ * requested from EGL never come into it — the portal pass masks against *this*
+ * attachment. Asking for stencil swaps the plain depth texture for a packed
+ * `GL_DEPTH24_STENCIL8`, which is a required renderable format in ES 3.0.
+ */
+class GlTarget(
+    val width: Int,
+    val height: Int,
+    halfFloat: Boolean,
+    depth: Boolean,
+    colour: Boolean = true,
+    stencil: Boolean = false
+) {
 
     val fbo = IntArray(1)
     val colourTex = IntArray(1)
@@ -173,16 +189,25 @@ class GlTarget(val width: Int, val height: Int, halfFloat: Boolean, depth: Boole
         if (depth) {
             GLES30.glGenTextures(1, depthTex, 0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, depthTex[0])
-            GLES30.glTexImage2D(
-                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, width, height, 0,
-                GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
-            )
+            if (stencil) {
+                GLES30.glTexImage2D(
+                    GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH24_STENCIL8, width, height, 0,
+                    GLES30.GL_DEPTH_STENCIL, GLES30.GL_UNSIGNED_INT_24_8, null
+                )
+            } else {
+                GLES30.glTexImage2D(
+                    GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, width, height, 0,
+                    GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
+                )
+            }
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glFramebufferTexture2D(
-                GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, depthTex[0], 0
+                GLES30.GL_FRAMEBUFFER,
+                if (stencil) GLES30.GL_DEPTH_STENCIL_ATTACHMENT else GLES30.GL_DEPTH_ATTACHMENT,
+                GLES30.GL_TEXTURE_2D, depthTex[0], 0
             )
         }
         var st = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)

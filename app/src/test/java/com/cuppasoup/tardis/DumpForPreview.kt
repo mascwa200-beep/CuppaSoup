@@ -1,9 +1,14 @@
 package com.cuppasoup.tardis
 
 import com.cuppasoup.tardis.console.ConsoleBuilder
+import com.cuppasoup.tardis.gl.PostShaders
 import com.cuppasoup.tardis.gl.Shaders
 import com.cuppasoup.tardis.mesh.Part
 import com.cuppasoup.tardis.room.ConsoleRoomBuilder
+import com.cuppasoup.tardis.room.RoomLight
+import com.cuppasoup.tardis.world.Destination
+import com.cuppasoup.tardis.world.Doorway
+import com.cuppasoup.tardis.world.PoliceBox
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataOutputStream
@@ -27,6 +32,12 @@ class DumpForPreview {
         File(d, "pbr.frag.es").writeText(Shaders.pbrFragment(Shaders.HEADER_ES))
         File(d, "depth.vert.es").writeText(Shaders.HEADER_ES + Shaders.DEPTH_VERT)
         File(d, "depth.frag.es").writeText(Shaders.HEADER_ES + Shaders.DEPTH_FRAG)
+        File(d, "fardepth.vert.es").writeText(Shaders.HEADER_ES + PostShaders.FAR_DEPTH_VERT)
+        File(d, "fardepth.frag.es").writeText(Shaders.HEADER_ES + PostShaders.FAR_DEPTH_FRAG)
+        File(d, "bright.frag.es").writeText(Shaders.HEADER_ES + PostShaders.BRIGHT_FRAG)
+        File(d, "blur.frag.es").writeText(Shaders.HEADER_ES + PostShaders.BLUR_FRAG)
+        File(d, "composite.frag.es").writeText(Shaders.HEADER_ES + PostShaders.COMPOSITE_FRAG)
+        File(d, "fullscreen.vert.es").writeText(Shaders.HEADER_ES + PostShaders.FULLSCREEN_VERT)
         File(d, "pbr.vert.gl").writeText(Shaders.pbrVertex(Shaders.HEADER_DESKTOP))
         File(d, "pbr.frag.gl").writeText(Shaders.pbrFragment(Shaders.HEADER_DESKTOP))
         assertTrue(File(d, "pbr.frag.es").length() > 2000)
@@ -36,11 +47,19 @@ class DumpForPreview {
     fun dumpConsole() {
         val console = ConsoleBuilder.build()
         val room = ConsoleRoomBuilder.build()
+        val box = PoliceBox.build()
+        val dest = Destination.build()
         val parts = ArrayList<Pair<String, Part>>()
         for (p in room.parts) parts.add("room" to p)
         for (p in console.staticParts) parts.add("static" to p)
         for (p in console.rotorParts) parts.add("rotor" to p)
         for (c in console.controls) for (p in c.parts) parts.add("ctl:${c.id}" to p)
+        // The exterior travels in the same file under its own group prefix, so
+        // the preview can render both spaces and the doorway between them.
+        for (p in dest.parts) parts.add("ext:dest" to p)
+        for (p in box.shell) parts.add("ext:box" to p)
+        for (p in box.leftLeaf) parts.add("ext:leafL" to p)
+        for (p in box.rightLeaf) parts.add("ext:leafR" to p)
 
         val f = File(outDir(), "console.bin")
         DataOutputStream(f.outputStream().buffered(1 shl 20)).use { o ->
@@ -68,14 +87,42 @@ class DumpForPreview {
             }
         }
 
-        // The room's practical lights travel with the geometry so the preview
-        // lights the scene the way the game will.
-        File(outDir(), "lights.txt").printWriter().use { w ->
-            for (l in room.lights) {
-                val dir = if (l.directional) 0 else 1
+        // The practical lights travel with the geometry so the preview lights
+        // each space the way the game will.
+        fun writeLights(name: String, lights: List<RoomLight>) {
+            File(outDir(), name).printWriter().use { w ->
+                for (l in lights) {
+                    val dir = if (l.directional) 0 else 1
+                    w.println(
+                        "${l.position.x} ${l.position.y} ${l.position.z} ${l.range} " +
+                            "${l.colour.x} ${l.colour.y} ${l.colour.z} $dir"
+                    )
+                }
+            }
+        }
+        writeLights("lights.txt", room.lights)
+        writeLights("lights_exterior.txt", dest.lights + box.lights)
+
+        // Hinges and swing, so the preview opens the doors the same way the
+        // renderer does instead of always drawing them shut.
+        File(outDir(), "doors.txt").printWriter().use { w ->
+            w.println(
+                "leafL ${box.leftHinge.x} ${box.leftHinge.y} ${box.leftHinge.z} " +
+                    "${PoliceBox.LEFT_LEAF_SIGN} ${PoliceBox.DOOR_SWING}"
+            )
+            w.println(
+                "leafR ${box.rightHinge.x} ${box.rightHinge.y} ${box.rightHinge.z} " +
+                    "${PoliceBox.RIGHT_LEAF_SIGN} ${PoliceBox.DOOR_SWING}"
+            )
+        }
+
+        // Both ends of the doorway, so the preview can build the same portal
+        // the renderer does rather than a hand-typed copy that can drift.
+        File(outDir(), "portal.txt").printWriter().use { w ->
+            for (p in listOf(Doorway.interiorPortal(), Doorway.exteriorPortal())) {
                 w.println(
-                    "${l.position.x} ${l.position.y} ${l.position.z} ${l.range} " +
-                        "${l.colour.x} ${l.colour.y} ${l.colour.z} $dir"
+                    "${p.name} ${p.position.x} ${p.position.y} ${p.position.z} " +
+                        "${p.normal.x} ${p.normal.y} ${p.normal.z} ${p.width} ${p.height}"
                 )
             }
         }

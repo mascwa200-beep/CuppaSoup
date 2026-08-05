@@ -656,6 +656,26 @@ void main() {
 }
 """
 
+    /**
+     * Fullscreen triangle pinned to the far plane.
+     *
+     * Drawn through the portal's stencil mask with depth writes on and the
+     * depth test forced to pass, so the depth the near space left behind
+     * inside the doorway is pushed back to infinity. Without it the far space
+     * would be depth-tested against the room it is being seen through and
+     * mostly rejected.
+     */
+    const val FAR_DEPTH_VERT = """
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 1.0, 1.0);
+}
+"""
+
+    const val FAR_DEPTH_FRAG = """
+void main() { }
+"""
+
     const val BRIGHT_FRAG = """
 in vec2 vUv;
 out vec4 oColour;
