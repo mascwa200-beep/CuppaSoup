@@ -12,7 +12,12 @@ import com.cuppasoup.tardis.gl.PostShaders
 import com.cuppasoup.tardis.gl.Shaders
 import com.cuppasoup.tardis.math.DEG
 import com.cuppasoup.tardis.math.Mat4
+import com.cuppasoup.tardis.math.PI
 import com.cuppasoup.tardis.math.Vec3
+import com.cuppasoup.tardis.anim.Skeleton
+import com.cuppasoup.tardis.char.BonePart
+import com.cuppasoup.tardis.char.Doctor
+import com.cuppasoup.tardis.char.Locomotion
 import com.cuppasoup.tardis.math.clamp
 import com.cuppasoup.tardis.mesh.MeshBuilder
 import com.cuppasoup.tardis.mesh.Part
@@ -149,6 +154,13 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private var apertureInterior: GlMesh? = null
     private var apertureExterior: GlMesh? = null
 
+    /** The Doctor. He travels with the camera, so he belongs to neither space. */
+    private val loco = Locomotion()
+    private lateinit var skel: Skeleton
+    private lateinit var doctorParts: List<BonePart>
+    private val character = ArrayList<Drawable>()
+    private val boneMats = ArrayList<Mat4>()
+
     private lateinit var interior: Space
     private lateinit var exterior: Space
     private lateinit var current: Space
@@ -191,6 +203,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
     private val prevPivot = Vec3(0f, 1.35f, 0f)
     private val offset = Vec3()
     private val tmpV = Vec3()
+    private val tmpReach = Vec3()
 
     var triangleCount = 0
         private set
@@ -230,7 +243,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
         quad = FullScreenQuad()
         shadow = GlTarget(2048, 2048, halfFloat = false, depth = true, colour = false)
 
+        skel = Doctor.skeleton()
+        doctorParts = Doctor.build()
         buildSpaces(dest.parts, dest.lights)
+        buildCharacter()
 
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
@@ -338,6 +354,30 @@ class SceneRenderer : GLSurfaceView.Renderer {
         triangleCount += part.mesh.triangleCount
     }
 
+    /**
+     * The Doctor's geometry.
+     *
+     * He is drawn in whichever space the camera is in and never through the
+     * portal, because he is always in the near one — walking through the
+     * doorway moves him rather than revealing him on the far side.
+     */
+    private fun buildCharacter() {
+        for (bp in doctorParts) {
+            val m = Mat4()
+            boneMats.add(m)
+            character.add(Drawable(GlMesh(bp.part.mesh), bp.part.material) { m })
+            triangleCount += bp.part.mesh.triangleCount
+        }
+    }
+
+    private fun poseCharacter() {
+        for (i in doctorParts.indices) Doctor.transformOf(skel, doctorParts[i], boneMats[i])
+    }
+
+    private fun drawCharacter(p: GlProgram) {
+        for (d in character) drawOne(p, d)
+    }
+
     private fun addNearOnly(space: Space, part: Part, transform: () -> Mat4) {
         space.nearOnly.add(Drawable(GlMesh(part.mesh), part.material, transform))
         triangleCount += part.mesh.triangleCount
@@ -414,6 +454,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
 
         beginSpace(p, current, viewProj, eye)
         drawSpace(p, current, near = true)
+        drawCharacter(p)
 
         // ------------------------------------------------------ portal pass
         val nearPortal = current.portal
@@ -641,21 +682,27 @@ class SceneRenderer : GLSurfaceView.Renderer {
         pitch = clamp(pitch, -8f * DEG, 72f * DEG)
         distance = clamp(distance, 1.6f, 6.0f)
 
-        if (walking) {
-            // Forward is away from the camera, flattened: you walk along the
-            // floor, not into it.
-            val fx = -sin(orbit)
-            val fz = -cos(orbit)
-            pivot.x += fx * WALK_SPEED * dt
-            pivot.z += fz * WALK_SPEED * dt
-        }
+        // The Doctor walks away from the camera, which is what a third-person
+        // control scheme means: the stick steers the camera, the body follows.
+        prevPivot.set(loco.position.x, loco.position.y + CHEST_HEIGHT, loco.position.z)
+        loco.update(dt, walking, orbit + PI)
+        loco.apply(skel, reachR = reachTarget())
+        poseCharacter()
 
+        pivot.set(loco.position.x, loco.position.y + CHEST_HEIGHT, loco.position.z)
         crossPortalIfNeeded()
-        prevPivot.set(pivot)
 
         val cp = cos(pitch)
         offset.set(sin(orbit) * cp * distance, sin(pitch) * distance, cos(orbit) * cp * distance)
-        eye.set(pivot.x + offset.x, pivot.y + offset.y, pivot.z + offset.z)
+        // Nudged off the spine so the figure does not sit dead centre and block
+        // its own view — the over-the-shoulder framing the whole rig is for.
+        val r = Doctor.rightOf(orbit + PI)
+        eye.set(
+            pivot.x + offset.x + r.x * SHOULDER_OFFSET,
+            pivot.y + offset.y,
+            pivot.z + offset.z + r.z * SHOULDER_OFFSET
+        )
+        pivot.set(pivot.x + r.x * SHOULDER_OFFSET, pivot.y, pivot.z + r.z * SHOULDER_OFFSET)
         view.setLookAt(eye, pivot, Vec3(0f, 1f, 0f))
         proj.setPerspective(FOV, width.toFloat() / height, current.near, current.far)
         viewProj.set(proj).mul(view)
@@ -675,6 +722,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
         if (doorsOpen <= 0.02f) return
         if (!portal.crossed(prevPivot, pivot)) return
 
+        // Carry the Doctor across, not just the camera: he is the thing that
+        // walked through the door.
+        portal.transformPoint(loco.position, tmpV)
+        loco.position.set(tmpV)
         portal.transformPoint(pivot, tmpV)
         pivot.set(tmpV)
 
@@ -684,7 +735,24 @@ class SceneRenderer : GLSurfaceView.Renderer {
         orbit = atan2(tmpV.x, tmpV.z)
 
         current = if (current === interior) exterior else interior
+        loco.apply(skel, reachR = reachTarget())
+        poseCharacter()
         prevPivot.set(pivot)
+    }
+
+    /**
+     * The control the Doctor is reaching for, if any.
+     *
+     * Only ever inside the ship, and only when he is close enough that reaching
+     * does not turn into leaning across the room.
+     */
+    private fun reachTarget(): Vec3? {
+        if (current !== interior) return null
+        val d = kotlin.math.sqrt(loco.position.x * loco.position.x + loco.position.z * loco.position.z)
+        if (d > 1.75f || d < 0.4f) return null
+        // The nearest point on the console rim, at panel height.
+        val k = 1.28f / d
+        return tmpReach.set(loco.position.x * k, 1.06f, loco.position.z * k)
     }
 
     fun dispose() {
@@ -694,6 +762,8 @@ class SceneRenderer : GLSurfaceView.Renderer {
             for (d in s.nearOnly) d.mesh.dispose()
             s.opaque.clear(); s.transparent.clear(); s.nearOnly.clear()
         }
+        for (d in character) d.mesh.dispose()
+        character.clear()
         apertureInterior?.dispose(); apertureExterior?.dispose()
         pbr?.dispose(); depthOnly?.dispose(); farDepth?.dispose()
         bright?.dispose(); blur?.dispose(); composite?.dispose()
@@ -703,6 +773,9 @@ class SceneRenderer : GLSurfaceView.Renderer {
     companion object {
         const val MAX_LIGHTS = 24
         val FOV = 52f * DEG
-        const val WALK_SPEED = 1.9f
+        /** Where the camera looks on the figure — sternum, not navel. */
+        const val CHEST_HEIGHT = 1.32f
+        /** Lateral offset for the over-the-shoulder framing. */
+        const val SHOULDER_OFFSET = 0.30f
     }
 }

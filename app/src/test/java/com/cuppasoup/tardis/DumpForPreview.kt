@@ -3,6 +3,9 @@ package com.cuppasoup.tardis
 import com.cuppasoup.tardis.console.ConsoleBuilder
 import com.cuppasoup.tardis.gl.PostShaders
 import com.cuppasoup.tardis.gl.Shaders
+import com.cuppasoup.tardis.char.Doctor
+import com.cuppasoup.tardis.char.Locomotion
+import com.cuppasoup.tardis.mesh.MeshData
 import com.cuppasoup.tardis.mesh.Part
 import com.cuppasoup.tardis.room.ConsoleRoomBuilder
 import com.cuppasoup.tardis.room.RoomLight
@@ -24,6 +27,28 @@ import java.io.File
 class DumpForPreview {
 
     private fun outDir(): File = File("build/preview").apply { mkdirs() }
+
+    /** Applies a bone transform to a mesh, so a posed figure can be dumped flat. */
+    private fun bake(md: MeshData, m: com.cuppasoup.tardis.math.Mat4): MeshData {
+        val pos = FloatArray(md.positions.size)
+        val nrm = FloatArray(md.normals.size)
+        val tan = FloatArray(md.tangents.size)
+        val v = com.cuppasoup.tardis.math.Vec3()
+        val o = com.cuppasoup.tardis.math.Vec3()
+        for (i in 0 until md.vertexCount) {
+            v.set(md.positions[i * 3], md.positions[i * 3 + 1], md.positions[i * 3 + 2])
+            m.transformPoint(v, o)
+            pos[i * 3] = o.x; pos[i * 3 + 1] = o.y; pos[i * 3 + 2] = o.z
+            v.set(md.normals[i * 3], md.normals[i * 3 + 1], md.normals[i * 3 + 2])
+            m.transformDirection(v, o).normalise()
+            nrm[i * 3] = o.x; nrm[i * 3 + 1] = o.y; nrm[i * 3 + 2] = o.z
+            v.set(md.tangents[i * 4], md.tangents[i * 4 + 1], md.tangents[i * 4 + 2])
+            m.transformDirection(v, o).normalise()
+            tan[i * 4] = o.x; tan[i * 4 + 1] = o.y; tan[i * 4 + 2] = o.z
+            tan[i * 4 + 3] = md.tangents[i * 4 + 3]
+        }
+        return MeshData(pos, nrm, tan, md.uvs.copyOf(), md.indices.copyOf())
+    }
 
     @Test
     fun dumpShaders() {
@@ -62,6 +87,25 @@ class DumpForPreview {
         // doorway and swing into the room, so they belong to the near space.
         for (p in box.leftLeaf) parts.add("leafL" to p)
         for (p in box.rightLeaf) parts.add("leafR" to p)
+
+        // The Doctor, posed and baked into world space. The preview renders a
+        // static dump, so the pose has to be chosen here rather than animated —
+        // mid-stride with a hand on the console, which is the shot worth
+        // judging.
+        run {
+            val skel = Doctor.skeleton()
+            val loco = Locomotion()
+            // Ramp the gait and settle on a phase first — that simulation walks
+            // him several metres — then put him where the shot wants him.
+            repeat(200) { loco.update(1f / 60f, true, 0f) }
+            while (loco.phase < 0.62f || loco.phase > 0.68f) loco.update(1f / 60f, true, 0f)
+            loco.position.set(0f, 0f, -1.42f)
+            loco.apply(skel, reachR = com.cuppasoup.tardis.math.Vec3(0.30f, 1.06f, -0.66f))
+            for (bp in Doctor.build()) {
+                val m = Doctor.transformOf(skel, bp)
+                parts.add("doctor" to Part(bp.part.name, bake(bp.part.mesh, m), bp.part.material))
+            }
+        }
 
         val f = File(outDir(), "console.bin")
         DataOutputStream(f.outputStream().buffered(1 shl 20)).use { o ->

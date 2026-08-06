@@ -143,7 +143,7 @@ object PoliceBox {
     /** Clear width between the corner posts — what the faces have to fit into. */
     const val CLEAR_WIDTH = WIDTH - POST * 2f
 
-    private const val FACE_INSET = 0.035f
+    private const val FACE_INSET = 0.052f
     private const val RAIL = 0.078f
     private const val PROUD = 0.036f
 
@@ -156,20 +156,29 @@ object PoliceBox {
      * the moment the proportions change.
      */
     private class ColumnLayout(val h: Float) {
-        val windowH = h * 0.21f
-        val panelH = (h - RAIL * 4f - windowH) * 0.5f
+        /**
+         * A Mackenzie Trench face is two vertical sections, each of **four**
+         * regularly spaced panels. On the TARDIS the top position is glazed,
+         * which leaves three panels below the window — not the two an earlier
+         * version of this file had.
+         */
+        val windowH = h * 0.20f
+        val panelH = (h - RAIL * 5f - windowH) * (1f / 3f)
         val bottom = -h * 0.5f
-        val lowerPanelY = bottom + RAIL + panelH * 0.5f
-        val upperPanelY = bottom + RAIL * 2f + panelH * 1.5f
-        val windowY = bottom + RAIL * 3f + panelH * 2f + windowH * 0.5f
 
-        /** Rail centres, bottom upward: sill, between panels, under window, head. */
-        val railY = floatArrayOf(
-            bottom + RAIL * 0.5f,
-            bottom + RAIL * 1.5f + panelH,
-            bottom + RAIL * 2.5f + panelH * 2f,
-            bottom + RAIL * 3.5f + panelH * 2f + windowH
-        )
+        /** Centre of each of the three panels, bottom upward. */
+        val panelY = FloatArray(3) { bottom + RAIL * (it + 1) + panelH * (it + 0.5f) }
+        val windowY = bottom + RAIL * 4f + panelH * 3f + windowH * 0.5f
+
+        /** The panel the door furniture lives on: second from the top. */
+        val plaqueY get() = panelY[2]
+        val handleY get() = panelY[1] + panelH * 0.34f
+
+        /** Rail centres, bottom upward: sill, two intermediates, window sill, head. */
+        val railY = FloatArray(5) { i ->
+            if (i < 4) bottom + RAIL * (i + 0.5f) + panelH * i
+            else bottom + RAIL * 4.5f + panelH * 3f + windowH
+        }
     }
 
     fun build(): PoliceBoxModel {
@@ -271,17 +280,22 @@ object PoliceBox {
         val m = Materials.PAINT_BLUE
         val l = ColumnLayout(h)
 
+        // Rails and stiles, with a moulded edge rather than a square one. The
+        // chamfer is what catches the light along a frame and turns a drawn-on
+        // rectangle into joinery you can see the depth of.
         for (y in l.railY) {
             s.push().translate(0f, y, PROUD * 0.5f)
-            s.m(m).box(w, RAIL, PROUD)
+            s.m(m).roundedBox(w, RAIL, PROUD, 0.008f, 2)
             s.pop()
         }
-        // Stiles down each edge.
         for (sx in intArrayOf(-1, 1)) {
             s.push().translate(sx * (w - RAIL) * 0.5f, 0f, PROUD * 0.5f)
-            s.m(m).box(RAIL, h, PROUD)
+            s.m(m).roundedBox(RAIL, h, PROUD, 0.008f, 2)
             s.pop()
         }
+        // No filler inside the panel openings: the frame already stands proud
+        // of the backing slab, and that *is* the recess. Adding a raised field
+        // in the opening turns each panel into a glossy boss instead.
 
         // The window sits between the top two rails. The back of a door gets
         // the joinery but not a second sheet of glass — there is only one pane
@@ -413,14 +427,14 @@ object PoliceBox {
         val l = ColumnLayout(openH)
         // The notices sit on the upper panel, under the window, where they are
         // at eye height rather than round your knees.
-        val handleY = l.railY[1] + 0.055f
+        val handleY = l.handleY
 
         if (sign < 0f) {
             // Left door: the telephone notice.
-            telephoneNotice(s, 0f, l.upperPanelY, faceZ)
+            telephoneNotice(s, 0f, l.plaqueY, faceZ)
         } else {
             // Right door: the St John Ambulance badge, and the lock.
-            stJohnBadge(s, 0f, l.upperPanelY, faceZ)
+            stJohnBadge(s, 0f, l.plaqueY, faceZ)
             s.push().translate(-0.155f, handleY - 0.085f, faceZ + 0.004f)
             s.m(Materials.BRASS_WORN).lathe(
                 listOf(
@@ -570,6 +584,10 @@ object PoliceBox {
             // lettering, which is exactly what it did the first time.
             val gh = SIGN_HEIGHT - 0.062f
             s.m(Materials.SIGN_BLACK).box(inner, gh, 0.020f)
+            // Soffit under the frieze, which overhangs the body all round.
+            s.push().translate(0f, -SIGN_HEIGHT * 0.5f - 0.012f, 0.028f)
+            s.m(Materials.PAINT_BLUE).box(CLEAR_WIDTH + 0.10f, 0.024f, 0.075f)
+            s.pop()
             val bar = (SIGN_HEIGHT - gh) * 0.5f
             for (sy in intArrayOf(-1, 1)) {
                 s.push().translate(0f, sy * (SIGN_HEIGHT - bar) * 0.5f, 0.014f)

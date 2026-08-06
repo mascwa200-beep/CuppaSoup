@@ -473,6 +473,14 @@ SHOTS = {
 
     # Straight down the doorway from inside: the shot the whole phase is for.
     "portal":    ((0.0, 1.55, 3.4), (0.0, 1.10, 6.7), 55.0, "interior"),
+    # Raking light across the door face — the shot that shows whether the
+    # panelling has real depth or is drawn on.
+    "boxrake":   ((1.55, 1.30, -417.9), (0.0, 1.25, -419.6), 34.0, "exterior"),
+    "boxlow":    ((0.9, 0.42, -417.2), (0.0, 1.30, -419.7), 52.0, "exterior"),
+    # The Doctor at the console: the shot step 9 exists for.
+    "doctor":    ((1.85, 1.62, -2.35), (0.05, 1.05, -1.05), 42.0, "interior"),
+    "doctor_wide": ((2.9, 2.05, -3.3), (0.0, 1.15, -0.9), 46.0, "interior"),
+    "doctor_legs": ((1.30, 0.72, -2.30), (0.0, 0.45, -1.30), 40.0, "interior"),
     # Off to one side, to catch a seam at a grazing angle if there is one.
     "portal_off": ((1.9, 1.60, 3.9), (0.0, 1.05, 6.7), 52.0, "interior"),
     # Right at the threshold.

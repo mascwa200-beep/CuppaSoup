@@ -135,9 +135,11 @@ object Materials {
      * hard sun instead of coloured plastic.
      */
     val PAINT_BLUE = Material(
-        "paint_blue", rgb(24, 62, 116), 0f, 0.34f,
+        // Semi-gloss, not lacquer. Large flat panels under a hard sun turn any
+        // strong clear coat into a mirror, and painted timber is not a mirror.
+        "paint_blue", rgb(24, 62, 116), 0f, 0.52f,
         pattern = Material.Pattern.PAINT_WORN, tiling = 5f,
-        clearCoat = 0.45f, clearCoatRoughness = 0.24f, normalStrength = 0.7f
+        clearCoat = 0.18f, clearCoatRoughness = 0.38f, normalStrength = 0.85f
     )
     val PAINT_CREAM = Material("paint_cream", rgb(224, 214, 186), 0f, 0.38f, pattern = Material.Pattern.PAINT_WORN, tiling = 4f)
 
@@ -177,6 +179,26 @@ object Materials {
     val CORAL_STRUT = Material("coral", rgb(96, 74, 52), 0f, 0.62f, pattern = Material.Pattern.CORAL, tiling = 1.0f, normalStrength = 0.9f)
     val ROUNDEL_WALL = Material("roundel", rgb(88, 74, 58), 0f, 0.46f, pattern = Material.Pattern.ROUNDEL, tiling = 1f, normalStrength = 1.2f)
     val DECK_GRATING = Material("grating", rgb(78, 74, 70), 1f, 0.58f, pattern = Material.Pattern.GRATING, tiling = 6f, normalStrength = 1.5f)
+
+    // -------------------------------------------------------- the Doctor
+
+    /** The coat. Heavy wool, and the biggest single shape on the figure. */
+    val TWEED = Material(
+        "tweed", rgb(74, 62, 52), 0f, 0.78f,
+        pattern = Material.Pattern.LEATHER, tiling = 26f, normalStrength = 0.55f
+    )
+    val CLOTH_DARK = Material(
+        "cloth_dark", rgb(48, 44, 46), 0f, 0.82f,
+        pattern = Material.Pattern.LEATHER, tiling = 30f, normalStrength = 0.4f
+    )
+    val SHIRT = Material(
+        "shirt", rgb(196, 190, 178), 0f, 0.68f,
+        pattern = Material.Pattern.LEATHER, tiling = 34f, normalStrength = 0.3f
+    )
+    val BOOT = Material("boot", rgb(38, 28, 24), 0f, 0.46f, pattern = Material.Pattern.LEATHER, tiling = 12f)
+    /** Skin. Kept matte — a glossy face is the fastest way to look like plastic. */
+    val SKIN = Material("skin", rgb(198, 152, 126), 0f, 0.62f, pattern = Material.Pattern.CERAMIC, tiling = 22f)
+    val HAIR = Material("hair", rgb(52, 38, 30), 0f, 0.58f, pattern = Material.Pattern.BRUSHED, tiling = 30f)
 
     // ---------------------------------------------------------- emissives
 
