@@ -137,9 +137,9 @@ object Materials {
     val PAINT_BLUE = Material(
         // Semi-gloss, not lacquer. Large flat panels under a hard sun turn any
         // strong clear coat into a mirror, and painted timber is not a mirror.
-        "paint_blue", rgb(24, 62, 116), 0f, 0.52f,
+        "paint_blue", rgb(24, 62, 116), 0f, 0.61f,
         pattern = Material.Pattern.PAINT_WORN, tiling = 5f,
-        clearCoat = 0.18f, clearCoatRoughness = 0.38f, normalStrength = 0.85f
+        clearCoat = 0.10f, clearCoatRoughness = 0.46f, normalStrength = 0.95f
     )
     val PAINT_CREAM = Material("paint_cream", rgb(224, 214, 186), 0f, 0.38f, pattern = Material.Pattern.PAINT_WORN, tiling = 4f)
 
