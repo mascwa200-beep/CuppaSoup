@@ -80,17 +80,17 @@ class PoliceBoxModel(
 object PoliceBox {
 
     /** Footprint, outside the corner posts. */
-    const val WIDTH = 1.535f
-    const val DEPTH = 1.535f
+    const val WIDTH = 1.430f
+    const val DEPTH = 1.430f
 
     /** Top of the kerb the box stands on. */
     const val PLINTH_TOP = 0.075f
 
     /** Height of the panelled body, from the kerb to the underside of the signs. */
-    const val BODY_HEIGHT = 2.085f
+    const val BODY_HEIGHT = 2.100f
 
     /** Depth of the lit sign band above the body. */
-    const val SIGN_HEIGHT = 0.315f
+    const val SIGN_HEIGHT = 0.230f
 
     /** Top of the body, where the sign band starts. */
     const val BODY_TOP = PLINTH_TOP + BODY_HEIGHT
@@ -99,10 +99,10 @@ object PoliceBox {
     const val SIGN_TOP = BODY_TOP + SIGN_HEIGHT
 
     /** Top of the roof stack. */
-    const val ROOF_TOP = 2.78f
+    const val ROOF_TOP = 2.560f
 
     /** Top of the lamp — the reference overall height. */
-    const val LAMP_TOP = 3.05f
+    const val LAMP_TOP = 2.700f
 
     /** Corner post section. */
     const val POST = 0.09f
@@ -144,8 +144,18 @@ object PoliceBox {
     const val CLEAR_WIDTH = WIDTH - POST * 2f
 
     private const val FACE_INSET = 0.052f
-    private const val RAIL = 0.078f
-    private const val PROUD = 0.036f
+
+    /**
+     * Frame members, from the plan's cutting list.
+     *
+     * The verticals are 90 mm stock and the horizontals are 140–190 mm, so a
+     * rail is close to twice the width of a stile. Building both the same — as
+     * this file did — is a large part of why the joinery read as drawn on: on
+     * the real box the horizontals are visibly the heavier member.
+     */
+    private const val STILE = 0.090f
+    private const val RAIL = 0.165f
+    private const val PROUD = 0.035f
 
     /**
      * Where the joinery in a column of height [h] sits.
@@ -285,12 +295,12 @@ object PoliceBox {
         // rectangle into joinery you can see the depth of.
         for (y in l.railY) {
             s.push().translate(0f, y, PROUD * 0.5f)
-            s.m(m).roundedBox(w, RAIL, PROUD, 0.008f, 2)
+            s.m(m).roundedBox(w, RAIL, PROUD, 0.007f, 2)
             s.pop()
         }
         for (sx in intArrayOf(-1, 1)) {
-            s.push().translate(sx * (w - RAIL) * 0.5f, 0f, PROUD * 0.5f)
-            s.m(m).roundedBox(RAIL, h, PROUD, 0.008f, 2)
+            s.push().translate(sx * (w - STILE) * 0.5f, 0f, PROUD * 0.5f)
+            s.m(m).roundedBox(STILE, h, PROUD, 0.007f, 2)
             s.pop()
         }
         // No filler inside the panel openings: the frame already stands proud
@@ -302,11 +312,11 @@ object PoliceBox {
         // in the opening, and it is already there.
         s.push().translate(0f, l.windowY, 0f)
         if (glazed) {
-            window(s, w - RAIL * 2f, l.windowH)
+            window(s, w - STILE * 2f, l.windowH)
         } else {
             for (sx in intArrayOf(-1, 1)) {
                 s.push().translate(sx * (w - RAIL) * 0.25f, 0f, PROUD * 0.5f)
-                s.m(m).box(RAIL * 0.6f, l.windowH, PROUD)
+                s.m(m).box(STILE * 0.6f, l.windowH, PROUD)
                 s.pop()
             }
         }
@@ -341,14 +351,16 @@ object PoliceBox {
             s.m(white).box(bar, h, PROUD)
             s.pop()
         }
-        // Two mullions and one transom: three panes across, two down.
+        // Four panes, not six. The plan gives two full-height outer lights
+        // (103 x 350) and two half-height middle ones (103 x 175), so it is
+        // three columns wide with a transom across the centre column only.
         for (k in intArrayOf(-1, 1)) {
             s.push().translate(k * w / 6f, 0f, fz)
             s.m(white).box(bar, h - bar * 2f, PROUD)
             s.pop()
         }
         s.push().translate(0f, 0f, fz)
-        s.m(white).box(w - bar * 2f, bar, PROUD)
+        s.m(white).box(w / 3f - bar, bar, PROUD)
         s.pop()
     }
 
@@ -537,7 +549,7 @@ object PoliceBox {
         // Built as eight convex quads rather than one polygon, because a
         // Maltese cross is deeply concave and MeshBuilder.prism fans its caps
         // from the first vertex — which folds a concave outline into a bowtie.
-        val spread = 41f * (PI / 180f)
+        val spread = 38f * (PI / 180f)
         val inner = 13f * (PI / 180f)
         val rIn = r * 0.16f
         val lift = 0.004f
@@ -547,7 +559,9 @@ object PoliceBox {
         val b = s.m(Materials.PAINT_WHITE_TRIM)
         for (k in 0 until 4) {
             val a = k * (TAU / 4f) + PI * 0.25f
-            val notch = p(a, r * 0.72f)
+            // The notch has to bite deep enough to actually read as two points
+            // per arm; shallow, it closes up and the cross reverts to four.
+            val notch = p(a, r * 0.52f)
             val mid = p(a, rIn)
             // Each arm is two convex halves, wound to face +Y — which, given
             // how MeshBuilder emits a quad, means running from the outer edge

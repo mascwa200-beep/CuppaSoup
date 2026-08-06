@@ -158,12 +158,13 @@ class DoorwayTest {
         // thing outside is a box a person could stand in, and the room through
         // its doors is not.
         //
-        // The reference is the prop: 1.535 m square, 3.05 m to the top of the
-        // lamp. It was built 1.37 m square once, which left the silhouette a
-        // head too narrow — the one thing everybody recognises it by.
-        assertEquals(1.535, PoliceBox.WIDTH.toDouble(), 0.02)
-        assertEquals(1.535, PoliceBox.DEPTH.toDouble(), 0.02)
-        assertEquals(3.05, PoliceBox.LAMP_TOP.toDouble(), 0.02)
+        // The reference is BuildEazy's free London Police Box plan, which
+        // publishes a complete timber cutting list: 1430 mm square, 2700 mm
+        // tall. Chosen because it is the only dimension set I could fetch that
+        // has no gaps in it, and a complete set beats a prettier partial one.
+        assertEquals(1.430, PoliceBox.WIDTH.toDouble(), 0.01)
+        assertEquals(1.430, PoliceBox.DEPTH.toDouble(), 0.01)
+        assertEquals(2.700, PoliceBox.LAMP_TOP.toDouble(), 0.01)
         // The stack has to add up: kerb, body, signs, roof, lamp, in order.
         assertTrue("sign band sits above the body", PoliceBox.SIGN_TOP > PoliceBox.BODY_TOP)
         assertTrue("roof sits above the signs", PoliceBox.ROOF_TOP > PoliceBox.SIGN_TOP)
