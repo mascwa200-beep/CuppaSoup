@@ -18,6 +18,8 @@ import com.cuppasoup.tardis.anim.Skeleton
 import com.cuppasoup.tardis.char.BonePart
 import com.cuppasoup.tardis.char.Doctor
 import com.cuppasoup.tardis.char.Locomotion
+import com.cuppasoup.tardis.game.Flight
+import com.cuppasoup.tardis.game.Interaction
 import com.cuppasoup.tardis.math.clamp
 import com.cuppasoup.tardis.mesh.MeshBuilder
 import com.cuppasoup.tardis.mesh.Part
@@ -108,6 +110,21 @@ private class Space(
 
     fun pushLight(l: RoomLight) = pushLight(l.position, l.colour, l.range, !l.directional)
 
+    /**
+     * Puts the space somewhere else.
+     *
+     * Cheap — it moves the sun and shifts the ambient rather than rebuilding
+     * any geometry — but it means that arriving is arriving *somewhere else*,
+     * which is the least a journey should buy you.
+     */
+    fun reseed(seed: Int) {
+        val a = seed * 2.399963f
+        sunDirection.set(kotlin.math.cos(a) * 0.55f, -0.42f - (seed % 3) * 0.09f, kotlin.math.sin(a) * 0.55f)
+        val warm = ((seed * 37) % 100) / 100f
+        env.wall.set(0.62f + warm * 0.22f, 0.70f - warm * 0.10f, 0.86f - warm * 0.30f)
+        clear.set(0.90f + warm * 0.35f, 1.18f - warm * 0.15f, 1.64f - warm * 0.55f)
+    }
+
     fun updateShadowCamera() {
         val d = sunDirection.normalised()
         val lp = shadowCentre - d * shadowDistance
@@ -153,6 +170,10 @@ class SceneRenderer : GLSurfaceView.Renderer {
     /** The aperture rectangle, in world space, used to lay down the stencil. */
     private var apertureInterior: GlMesh? = null
     private var apertureExterior: GlMesh? = null
+
+    /** Flight, and the finger that commands it. */
+    val flight = Flight()
+    val interaction = Interaction()
 
     /** The Doctor. He travels with the camera, so he belongs to neither space. */
     private val loco = Locomotion()
@@ -406,9 +427,20 @@ class SceneRenderer : GLSurfaceView.Renderer {
         time += dt
 
         console.update(dt)
-        // Rotor breathing — the ship idling rather than flying.
-        val phase = (sin(time * 0.9f) * 0.5f + 0.5f)
-        rotorMat.setTranslation(0f, (phase - 0.5f) * console.rotorTravel * 0.35f, 0f)
+
+        // Flight. The lever is the only thing that commands it, and only with a
+        // hand on it — so the flight system is told both the lever's position
+        // and whether the player is actually holding it.
+        val lever = console.controlById("dematerialise")
+        val heldLever = interaction.held
+        flight.update(
+            dt,
+            lever?.value ?: 0f,
+            lever != null && heldLever === lever
+        )
+        flight.applyTo(console)
+        if (flight.justLanded) exterior.reseed(flight.journeys)
+        rotorMat.setTranslation(0f, flight.rotorOffset(console.rotorTravel, time), 0f)
 
         // The door release drives the leaves, and the leaves gate the portal.
         //
@@ -703,6 +735,17 @@ class SceneRenderer : GLSurfaceView.Renderer {
             pivot.z + offset.z + r.z * SHOULDER_OFFSET
         )
         pivot.set(pivot.x + r.x * SHOULDER_OFFSET, pivot.y, pivot.z + r.z * SHOULDER_OFFSET)
+        if (flight.shake > 1e-3f) {
+            // Rough, high-frequency, and strongest at the two ends of a
+            // journey. Applied to the camera rather than the room because
+            // shaking the room would shake the portal with it.
+            val a = flight.shake * 0.055f
+            eye.set(
+                eye.x + sin(time * 37.1f) * a,
+                eye.y + sin(time * 43.7f) * a,
+                eye.z + sin(time * 31.3f) * a
+            )
+        }
         view.setLookAt(eye, pivot, Vec3(0f, 1f, 0f))
         proj.setPerspective(FOV, width.toFloat() / height, current.near, current.far)
         viewProj.set(proj).mul(view)
@@ -746,8 +789,21 @@ class SceneRenderer : GLSurfaceView.Renderer {
      * Only ever inside the ship, and only when he is close enough that reaching
      * does not turn into leaning across the room.
      */
+    /**
+     * Tries to take hold of a control at a screen position.
+     *
+     * Must run on the render thread — it needs this frame's view-projection,
+     * which is why the surface queues it rather than calling straight in.
+     */
+    fun tryGrab(x: Float, y: Float): Boolean {
+        if (!ready || current !== interior) return false
+        return interaction.press(console.controls, x, y, viewProj, width, height)
+    }
+
     private fun reachTarget(): Vec3? {
         if (current !== interior) return null
+        // A held control is where the hand belongs, above anything else.
+        interaction.held?.let { return it.pivot }
         val d = kotlin.math.sqrt(loco.position.x * loco.position.x + loco.position.z * loco.position.z)
         if (d > 1.75f || d < 0.4f) return null
         // The nearest point on the console rim, at panel height.
