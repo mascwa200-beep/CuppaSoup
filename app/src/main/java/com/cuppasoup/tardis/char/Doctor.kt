@@ -154,13 +154,16 @@ object Doctor {
             s.push().translate(0f, 0.16f, 0f)
             s.m(Materials.SHIRT).roundedBox(0.30f, 0.36f, 0.20f, 0.075f, 3)
             s.pop()
-            coat(s)
+            jacket(s)
         }
         seg("neck", "neck", "head", fwd) { s ->
             s.push().translate(0f, 0.03f, 0f)
             s.m(Materials.SKIN).lathe(
                 listOf(ProfilePoint(0.055f, -0.03f, true), ProfilePoint(0.050f, 0.07f)), 12
             )
+            s.pop()
+            s.push().translate(0f, -0.012f, 0f)
+            bowTie(s)
             s.pop()
         }
         seg("head", "head", "crown", fwd) { s -> head(s) }
@@ -169,45 +172,85 @@ object Doctor {
         for (sx in listOf(-1f, 1f)) {
             val sfx = if (sx < 0f) "L" else "R"
             seg("shoulder$sfx", "shoulder$sfx", "elbow$sfx", side) { s ->
-                s.m(Materials.TWEED).sphere(0.082f, 8, 12)
+                s.m(Materials.TWEED).sphere(0.068f, 8, 12)
             }
         }
         return out
     }
 
+    /** Where the jacket hem sits, relative to the waist joint. Hip, not calf. */
+    const val JACKET_HEM = -0.19f
+
     /**
-     * The coat.
+     * The jacket.
      *
-     * A long flared skirt from the waist. It is the silhouette that sells the
-     * figure — far more than the limbs inside it — which is why it gets the
-     * most geometry of anything on the character.
+     * A short structured tweed jacket, ending at the hip, hanging open down the
+     * front. It replaces a floor-length coat that read as a monk's robe and —
+     * worse — swallowed the arms completely, so the IK reach that the tests
+     * prove is working could not be seen in a single frame. A jacket ends above
+     * the knee and stops inboard of the shoulder, which puts both the leg cycle
+     * and the reaching arm back outside the clothing where they show.
+     *
+     * Built as panels rather than a lathe. That is partly the right shape and
+     * partly self-defence: a lathe profile running downward faces its normals
+     * inward, which has now caught the sky dome, the ground and the coat.
      */
-    private fun coat(s: PartSink) {
-        s.push().translate(0f, 0.30f, 0f)
-        // Wound from the hem upward. MeshBuilder.lathe takes the normal as the
-        // profile tangent turned a quarter turn, so a profile running *down*
-        // faces its surface inward — which turns a coat into a cape you can
-        // only see the lining of.
-        s.m(Materials.TWEED).lathe(
-            listOf(
-                ProfilePoint(0.255f, -0.93f),
-                ProfilePoint(0.285f, -0.90f, true),
-                ProfilePoint(0.240f, -0.62f),
-                ProfilePoint(0.205f, -0.30f),
-                ProfilePoint(0.190f, -0.02f),
-                ProfilePoint(0.175f, 0.10f, true)
-            ), 24
-        )
+    private fun jacket(s: PartSink) {
+        val m = Materials.TWEED
+        val hem = JACKET_HEM
+        val top = 0.34f
+
+        // Back panel, and a side panel each side. The front is left open.
+        s.push().translate(0f, (top + hem) * 0.5f, -0.088f)
+        s.m(m).roundedBox(0.315f, top - hem, 0.055f, 0.022f, 2)
         s.pop()
-        // Lapels, so the front reads as a coat rather than a barrel.
         for (sx in listOf(-1f, 1f)) {
-            s.push()
-            s.translate(sx * 0.075f, 0.26f, 0.098f)
-            s.rotateY(sx * 0.22f)
-            s.rotateX(-0.06f)
-            s.m(Materials.TWEED).roundedBox(0.085f, 0.30f, 0.035f, 0.014f, 2)
+            s.push().translate(sx * 0.152f, (top + hem) * 0.5f, -0.012f)
+            s.rotateY(sx * 0.10f)
+            s.m(m).roundedBox(0.060f, top - hem, 0.185f, 0.022f, 2)
             s.pop()
         }
+        // Two front panels, hanging open with a gap between them.
+        for (sx in listOf(-1f, 1f)) {
+            s.push()
+            s.translate(sx * 0.088f, (top + hem) * 0.5f - 0.01f, 0.082f)
+            s.rotateY(-sx * 0.16f)
+            s.m(m).roundedBox(0.115f, top - hem - 0.02f, 0.048f, 0.020f, 2)
+            s.pop()
+        }
+        // Collar and lapels.
+        for (sx in listOf(-1f, 1f)) {
+            s.push()
+            s.translate(sx * 0.062f, top - 0.055f, 0.088f)
+            s.rotateY(sx * 0.30f)
+            s.rotateZ(sx * 0.16f)
+            s.m(m).roundedBox(0.075f, 0.185f, 0.032f, 0.012f, 2)
+            s.pop()
+        }
+        s.push().translate(0f, top - 0.012f, -0.048f)
+        s.m(m).roundedBox(0.215f, 0.055f, 0.115f, 0.020f, 2)
+        s.pop()
+
+        // Braces over the shirt, in the gap the open front leaves.
+        for (sx in listOf(-1f, 1f)) {
+            s.push().translate(sx * 0.052f, (top + hem) * 0.5f + 0.03f, 0.098f)
+            s.m(Materials.CLOTH_DARK).box(0.032f, top - hem - 0.06f, 0.010f)
+            s.pop()
+        }
+    }
+
+    /** The bow tie. Small, and worth more for recognition than anything else here. */
+    private fun bowTie(s: PartSink) {
+        for (sx in listOf(-1f, 1f)) {
+            s.push()
+            s.translate(sx * 0.032f, 0.012f, 0.050f)
+            s.rotateY(-sx * 0.42f)
+            s.m(Materials.BAKELITE_RED).roundedBox(0.052f, 0.040f, 0.016f, 0.008f, 2)
+            s.pop()
+        }
+        s.push().translate(0f, 0.012f, 0.056f)
+        s.m(Materials.BAKELITE_RED).roundedBox(0.020f, 0.024f, 0.014f, 0.006f, 2)
+        s.pop()
     }
 
     private fun head(s: PartSink) {

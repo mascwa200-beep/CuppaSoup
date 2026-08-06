@@ -172,6 +172,24 @@ class LocomotionTest {
     }
 
     @Test
+    fun theJacketDoesNotSwallowTheFigure() {
+        // The fault this replaced: a floor-length coat that hid the legs and
+        // the arms, so the IK reach the other tests prove was invisible in
+        // every frame. A hem below the knee must not come back silently.
+        val skel = Doctor.skeleton()
+        skel.resetToRest()
+        val waistY = skel["waist"].y
+        val kneeY = skel["kneeL"].y
+        val hemY = waistY + Doctor.JACKET_HEM
+        assertTrue(
+            "jacket hem at $hemY must stay well above the knee at $kneeY",
+            hemY > kneeY + 0.25f
+        )
+        // And it should still be a jacket, not a waistcoat.
+        assertTrue("hem should be at or below the hip", hemY < skel["pelvis"].y + 0.06f)
+    }
+
+    @Test
     fun theFigureIsRoughlyPersonSized() {
         val skel = Doctor.skeleton()
         skel.resetToRest()
