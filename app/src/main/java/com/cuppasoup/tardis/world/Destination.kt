@@ -78,17 +78,17 @@ object Destination {
             val t1 = (b + 1) / SKY_BANDS.toFloat()
             val a0 = t0 * PI * 0.5f
             val a1 = t1 * PI * 0.5f
-            // Wound from the rim upward so the faces point inward, at the
-            // viewer. A dome is the one surface you are always inside, so the
-            // winding that is right for every other lathe in this project is
-            // exactly backwards here — get it wrong and the sky is silently
-            // culled and you see the clear colour instead, which looks close
-            // enough to a sky to go unnoticed until you view it through a
-            // portal that never clears.
+            // Listed from the top of the band down to its rim, so that the
+            // surface faces inward and down, at the viewer. A dome is the one
+            // surface you are always inside, so it runs the opposite way to
+            // every other lathe in the project. Get it wrong and the sky is
+            // silently culled and you see the clear colour instead, which
+            // looks close enough to a sky to go unnoticed until you view it
+            // through a portal that never clears.
             s.m(Materials.skyBand(smooth(t0))).lathe(
                 listOf(
-                    ProfilePoint(cos(a0) * SKY_RADIUS, sin(a0) * SKY_RADIUS * 0.62f, true),
-                    ProfilePoint(cos(a1) * SKY_RADIUS, sin(a1) * SKY_RADIUS * 0.62f)
+                    ProfilePoint(cos(a1) * SKY_RADIUS, sin(a1) * SKY_RADIUS * 0.62f),
+                    ProfilePoint(cos(a0) * SKY_RADIUS, sin(a0) * SKY_RADIUS * 0.62f)
                 ), 48
             )
         }

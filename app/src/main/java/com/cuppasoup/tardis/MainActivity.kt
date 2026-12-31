@@ -69,6 +69,7 @@ class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
     private var downY = 0f
     private var downAt = 0L
     private var pinch = 0f
+    @Volatile private var onControl = false
 
     init {
         setEGLContextClientVersion(3)
@@ -88,12 +89,22 @@ class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
                 lastX = e.x; lastY = e.y
                 downX = e.x; downY = e.y
                 downAt = System.currentTimeMillis()
+                // A touch that lands on a control operates it; anything else
+                // falls through to the camera. Queued onto the render thread
+                // because picking needs the view-projection it builds.
+                onControl = false
+                queueEvent { onControl = renderer.tryGrab(e.x, e.y) }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 pinch = spread(e)
                 renderer.walking = false
             }
             MotionEvent.ACTION_MOVE -> {
+                if (onControl && e.pointerCount == 1) {
+                    val y = e.y
+                    queueEvent { renderer.interaction.drag(y) }
+                    return true
+                }
                 if (e.pointerCount >= 2) {
                     val d = spread(e)
                     if (pinch > 1f) {
@@ -116,6 +127,10 @@ class TardisSurface(activity: Activity) : GLSurfaceView(activity) {
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 pinch = 0f
                 renderer.walking = false
+                if (onControl) {
+                    onControl = false
+                    queueEvent { renderer.interaction.release() }
+                }
             }
         }
         return true

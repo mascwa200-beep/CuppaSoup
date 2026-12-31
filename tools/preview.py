@@ -364,8 +364,8 @@ def oblique_near_clip(proj, view, plane_point, plane_normal):
     return out.astype("f4")
 
 
-def load_portals():
-    path = os.path.join(PREVIEW_DIR, "portal.txt")
+def load_portals(name="portal.txt"):
+    path = os.path.join(PREVIEW_DIR, name)
     if not os.path.exists(path):
         return None, None
     ends = []
@@ -426,10 +426,10 @@ def rotate_y(a):
     return m
 
 
-def leaf_models(open_amount):
+def leaf_models(open_amount, name="doors.txt"):
     """Hinge transforms for the two door leaves, matching PoliceBoxModel."""
     out = {}
-    path = os.path.join(PREVIEW_DIR, "doors.txt")
+    path = os.path.join(PREVIEW_DIR, name)
     if not os.path.exists(path):
         return out
     with open(path) as fh:
@@ -473,6 +473,14 @@ SHOTS = {
 
     # Straight down the doorway from inside: the shot the whole phase is for.
     "portal":    ((0.0, 1.55, 3.4), (0.0, 1.10, 6.7), 55.0, "interior"),
+    # Raking light across the door face — the shot that shows whether the
+    # panelling has real depth or is drawn on.
+    "boxrake":   ((1.55, 1.30, -417.9), (0.0, 1.25, -419.6), 34.0, "exterior"),
+    "boxlow":    ((0.9, 0.42, -417.2), (0.0, 1.30, -419.7), 52.0, "exterior"),
+    # The Doctor at the console: the shot step 9 exists for.
+    "doctor":    ((1.85, 1.62, -2.35), (0.05, 1.05, -1.05), 42.0, "interior"),
+    "doctor_wide": ((2.9, 2.05, -3.3), (0.0, 1.15, -0.9), 46.0, "interior"),
+    "doctor_legs": ((1.30, 0.72, -2.30), (0.0, 0.45, -1.30), 40.0, "interior"),
     # Off to one side, to catch a seam at a grazing angle if there is one.
     "portal_off": ((1.9, 1.60, 3.9), (0.0, 1.05, 6.7), 52.0, "interior"),
     # Right at the threshold.
@@ -505,7 +513,24 @@ def main():
     ap.add_argument("--samples", type=int, default=2, help="supersampling factor")
     ap.add_argument("--doors", type=float, default=1.0, help="0 shut, 1 open")
     ap.add_argument("--no-portal", action="store_true")
+    ap.add_argument("--set", default="console",
+                    help="which dump to load: 'console' (the game scene) or 'planbox' "
+                         "(the police box rebuilt from the measured plans, exterior only)")
+    ap.add_argument("--eye", help="camera position x,y,z, overriding the shot")
+    ap.add_argument("--target", help="look-at point x,y,z, overriding the shot")
+    ap.add_argument("--fov", type=float, help="vertical field of view in degrees")
+    ap.add_argument("--space", choices=["interior", "exterior"], help="which space the camera is in")
+    ap.add_argument("--ortho", type=float, default=0.0,
+                    help="orthographic view this many metres tall instead of a perspective one; "
+                         "for laying an elevation over a drawing")
+    ap.add_argument("--flat", action="store_true",
+                    help="no vignette, grain, bloom or chromatic aberration: a measuring render")
     args = ap.parse_args()
+
+    names = {
+        "console": ("console.bin", "doors.txt", "portal.txt", "lights_exterior.txt"),
+        "planbox": ("planbox.bin", "planbox_doors.txt", "planbox_portal.txt", "planbox_lights.txt"),
+    }[args.set]
 
     ss = max(1, args.samples)
     W, H = args.width * ss, args.height * ss
@@ -540,7 +565,7 @@ void main(){
     )
     far_depth_vao = ctx.vertex_array(far_depth_prog, [])
 
-    parts = load_console(ctx, prog, depth_prog, os.path.join(PREVIEW_DIR, "console.bin"))
+    parts = load_console(ctx, prog, depth_prog, os.path.join(PREVIEW_DIR, names[0]))
     print(f"loaded {len(parts)} parts, {sum(p.count for p in parts)//3} triangles")
 
     # --- the two spaces
@@ -556,7 +581,7 @@ void main(){
              floor=(0.30, 0.27, 0.22), ceil=(0.95, 1.05, 1.30)),
         0.05, 900.0, (0.0, 1.3, -420.0), 6.5, 14.0, (-0.42, -0.58, -0.34),
     )
-    leaves = leaf_models(args.doors)
+    leaves = leaf_models(args.doors, names[1])
     leaf_parts = []
     for p in parts:
         if p.group in leaves:
@@ -571,9 +596,9 @@ void main(){
         (0.0, 1.42, 0.0, 5.5, 3.6, 9.0, 12.0, 1.0),
         (0.0, 3.10, 0.0, 8.0, 2.4, 6.0, 8.0, 1.0),
     ] + read_lights("lights.txt")
-    exterior.lights = read_lights("lights_exterior.txt")
+    exterior.lights = read_lights(names[3])
 
-    inside_portal, outside_portal = load_portals()
+    inside_portal, outside_portal = load_portals(names[2])
     interior.portal = inside_portal
     exterior.portal = outside_portal
     print(f"interior: {len(interior.opaque)}+{len(interior.trans)} parts, "
@@ -626,7 +651,16 @@ void main(){
     # The door leaves sit on the portal itself, so they belong to whichever
     # space the camera is standing in — lit by that world, never seen through
     # the doorway from the far side. Mirrors what SceneRenderer does.
-    shot_space = SHOTS.get(args.shot, SHOTS["hero"])[3]
+    shot = list(SHOTS.get(args.shot, SHOTS["hero"]))
+    if args.eye:
+        shot[0] = tuple(float(v) for v in args.eye.split(","))
+    if args.target:
+        shot[1] = tuple(float(v) for v in args.target.split(","))
+    if args.fov:
+        shot[2] = args.fov
+    if args.space:
+        shot[3] = args.space
+    shot_space = shot[3]
     if leaf_parts:
         home = exterior if shot_space == "exterior" else interior
         if shot_space == "exterior" and inside_portal is not None:
@@ -636,14 +670,18 @@ void main(){
         for p in leaf_parts:
             (home.opaque if p.alpha >= 0.999 else home.trans).append(p)
 
-    shot = SHOTS.get(args.shot, SHOTS["hero"])
     eye, target, fov, space_name = shot
     current = interior if space_name == "interior" else exterior
     far_space = exterior if current is interior else interior
 
     eye_np = np.array(eye, dtype="f4")
     view = look_at(eye, target)
-    proj = perspective(fov, W / H, current.near, current.far)
+    if args.ortho > 0.0:
+        hh = args.ortho * 0.5
+        hw = hh * W / H
+        proj = ortho(-hw, hw, -hh, hh, 0.05, 200.0)
+    else:
+        proj = perspective(fov, W / H, current.near, current.far)
     viewproj = (proj @ view).astype("f4")
 
     model = np.identity(4, dtype="f4")
@@ -825,10 +863,10 @@ void main(){
     post_prog["uHdr"] = 0
     post_prog["uBloom"] = 1
     post_prog["uExposure"].value = args.exposure
-    post_prog["uBloomAmount"].value = 0.22
-    post_prog["uVignette"].value = 0.38
-    post_prog["uGrain"].value = 0.005
-    post_prog["uChroma"].value = 0.018
+    post_prog["uBloomAmount"].value = 0.0 if args.flat else 0.22
+    post_prog["uVignette"].value = 0.0 if args.flat else 0.38
+    post_prog["uGrain"].value = 0.0 if args.flat else 0.005
+    post_prog["uChroma"].value = 0.0 if args.flat else 0.018
     post_prog["uTime"].value = 0.0
     quad.render(moderngl.TRIANGLES, 3)
 

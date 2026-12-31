@@ -249,7 +249,9 @@ class MeshBuilder {
                     val b = base + ri * cols + c1
                     val cc = base + (ri + 1) * cols + c1
                     val d = base + (ri + 1) * cols + c0
-                    quad(a, b, cc, d)
+                    // Columns sweep x = cos, z = sin, which is clockwise seen
+                    // from above, so the outward-facing order is a, d, cc, b.
+                    quad(a, d, cc, b)
                 }
             }
         }
@@ -285,7 +287,7 @@ class MeshBuilder {
                 val b = base + i * 2 + 1
                 val c = base + (i + 1) * 2 + 1
                 val d = base + (i + 1) * 2
-                if (up) quad(a, b, c, d) else quad(a, d, c, b)
+                if (up) quad(a, d, c, b) else quad(a, b, c, d)
             }
         }
         return this
@@ -338,30 +340,45 @@ class MeshBuilder {
      * panel and housing in the console uses this rather than [box].
      */
     fun roundedBox(w: Float, h: Float, d: Float, radius: Float, segments: Int = 3): MeshBuilder {
+        val seg = maxOf(1, segments)
         val r = minOf(radius, w * 0.5f, h * 0.5f, d * 0.5f)
         val ix = w * 0.5f - r
         val iy = h * 0.5f - r
         val iz = d * 0.5f - r
-        val rows = segments * 2 + 2
-        val cols = (segments + 1) * 4
-        val base = vertexCount
 
-        // A rounded box is a sphere whose vertices are pushed out onto the
-        // eight corner octants — sample the sphere, then offset by the inner
-        // half-extents according to the sign of each component.
+        // A rounded box is a sphere cut into eight octants and pushed apart.
+        // Each quadrant of longitude and each hemisphere of latitude is
+        // sampled end to end, so that the samples on a shared boundary exist
+        // twice — once per side, at the same angle but with different offsets —
+        // and the flat face between them really is flat. Which corner a sample
+        // belongs to is taken from its index, never from the sign of a sine,
+        // because sin(PI) is not zero in floating point.
+        val per = seg + 1
+        val cols = 4 * per + 1
+        val rows = 2 * per
+        val base = vertexCount
+        val cornerX = floatArrayOf(ix, -ix, -ix, ix)
+        val cornerZ = floatArrayOf(iz, iz, -iz, -iz)
+        val quarter = PI * 0.5f
+
         for (ri in 0 until rows) {
-            val vArc = ri.toFloat() / (rows - 1)
-            val phi = vArc * PI
+            val lower = ri >= per
+            val phi = ((if (lower) 1 else 0) + (ri % per).toFloat() / seg) * quarter
+            val oy = if (lower) -iy else iy
+            val sp = sin(phi)
+            val cp = cos(phi)
             for (ci in 0 until cols) {
-                val uArc = ci.toFloat() / (cols - 1)
-                val theta = uArc * TAU
-                val nx = sin(phi) * cos(theta)
-                val ny = cos(phi)
-                val nz = sin(phi) * sin(theta)
-                val ox = if (nx >= 0f) ix else -ix
-                val oy = if (ny >= 0f) iy else -iy
-                val oz = if (nz >= 0f) iz else -iz
-                vertex(ox + nx * r, oy + ny * r, oz + nz * r, nx, ny, nz, uArc, vArc)
+                // The last column closes the seam: the first column again, with u = 1.
+                val closing = ci == cols - 1
+                val q = if (closing) 0 else ci / per
+                val theta = if (closing) 0f else (q + (ci % per).toFloat() / seg) * quarter
+                val nx = sp * cos(theta)
+                val nz = sp * sin(theta)
+                vertex(
+                    cornerX[q] + nx * r, oy + cp * r, cornerZ[q] + nz * r,
+                    nx, cp, nz,
+                    ci.toFloat() / (cols - 1), ri.toFloat() / (rows - 1)
+                )
             }
         }
         for (ri in 0 until rows - 1) {
@@ -370,8 +387,16 @@ class MeshBuilder {
                 val b = base + ri * cols + ci + 1
                 val c = base + (ri + 1) * cols + ci + 1
                 val dd = base + (ri + 1) * cols + ci
-                quad(a, dd, c, b)
+                quad(a, b, c, dd)
             }
+        }
+
+        // The first and last rows are the outlines of the top and bottom
+        // faces, not the faces themselves.
+        val top = iy + r
+        if (ix > 1e-7f && iz > 1e-7f) {
+            face(Vec3(-ix, top, iz), Vec3(ix, top, iz), Vec3(ix, top, -iz), Vec3(-ix, top, -iz), Vec3(0f, 1f, 0f))
+            face(Vec3(-ix, -top, -iz), Vec3(ix, -top, -iz), Vec3(ix, -top, iz), Vec3(-ix, -top, iz), Vec3(0f, -1f, 0f))
         }
         return this
     }
@@ -381,7 +406,10 @@ class MeshBuilder {
         for (ri in 0..rings) {
             val v = ri.toFloat() / rings
             val phi = v * PI
-            val sp = sin(phi); val cp = cos(phi)
+            // Pin the poles: sin(PI) is a hair below zero in floating point,
+            // which would turn the last row inside out by a few nanometres.
+            val sp = if (ri == 0 || ri == rings) 0f else sin(phi)
+            val cp = if (ri == 0) 1f else if (ri == rings) -1f else cos(phi)
             for (ci in 0..segments) {
                 val u = ci.toFloat() / segments
                 val theta = u * TAU
@@ -395,7 +423,7 @@ class MeshBuilder {
             val b = base + ri * cols + ci + 1
             val c = base + (ri + 1) * cols + ci + 1
             val d = base + (ri + 1) * cols + ci
-            quad(a, d, c, b)
+            quad(a, b, c, d)
         }
         return this
     }
@@ -425,7 +453,7 @@ class MeshBuilder {
                 val b = base + i1 * stride + j
                 val c = base + i1 * stride + j + 1
                 val d = base + i0 * stride + j + 1
-                quad(a, b, c, d)
+                quad(a, d, c, b)
             }
         }
         return this
@@ -435,6 +463,12 @@ class MeshBuilder {
      * Extrudes a closed 2D polygon (XZ plane) along Y, with optional top and
      * bottom chamfers. This is how the hexagonal console body and its plinth
      * are made.
+     *
+     * The outline may be listed either way round; it is put in order here.
+     * Corners that turn sharply are shaded as arrises, with each wall keeping
+     * its own normal, so a square post is lit like a post and not like a
+     * column. Gentle turns — the arcs at the corners of a [plate] — are
+     * smoothed.
      */
     fun prism(
         poly: List<FloatArray>,
@@ -447,85 +481,108 @@ class MeshBuilder {
     ): MeshBuilder {
         val n = poly.size
         if (n < 3) return this
+        val pts = ordered(poly)
         val hy = height * 0.5f
 
-        // Ring positions from bottom to top: bottom, bottom-chamfer, top-chamfer, top.
-        data class Ring(val y: Float, val inset: Float, val scale: Float)
-        val rings = ArrayList<Ring>()
-        rings.add(Ring(-hy, chamferBottom, 1f))
-        rings.add(Ring(-hy + chamferBottom, 0f, 1f))
-        rings.add(Ring(hy - chamferTop, 0f, taper))
-        rings.add(Ring(hy, chamferTop, taper))
+        // Rings from bottom to top: (y, inset along the vertex's own radius, scale).
+        val ringY = floatArrayOf(-hy, -hy + chamferBottom, hy - chamferTop, hy)
+        val ringInset = floatArrayOf(chamferBottom, 0f, 0f, chamferTop)
+        val ringScale = floatArrayOf(1f, 1f, taper, taper)
 
-        for (r in 0 until rings.size - 1) {
-            val r0 = rings[r]
-            val r1 = rings[r + 1]
-            if (abs(r1.y - r0.y) < 1e-6f && abs(r0.inset - r1.inset) < 1e-6f) continue
-            val base = vertexCount
-            for (i in 0..n) {
-                val p = poly[i % n]
-                val pl = poly[(i - 1 + n) % n]
-                val pn = poly[(i + 1) % n]
-                // Inset along the vertex's own outward direction.
-                val len = sqrt(p[0] * p[0] + p[1] * p[1]).coerceAtLeast(1e-6f)
-                val dx = p[0] / len
-                val dz = p[1] / len
-                val s0 = r0.scale
-                val s1 = r1.scale
-                val x0 = p[0] * s0 - dx * r0.inset
-                val z0 = p[1] * s0 - dz * r0.inset
-                val x1 = p[0] * s1 - dx * r1.inset
-                val z1 = p[1] * s1 - dz * r1.inset
-                // Face normal from the edge direction and the ring rise.
-                var ex = pn[0] - pl[0]
-                var ez = pn[1] - pl[1]
-                val el = sqrt(ex * ex + ez * ez).coerceAtLeast(1e-6f)
-                ex /= el; ez /= el
-                var nx = -ez
-                var nz = ex
-                val rise = r1.y - r0.y
-                val run = sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0))
-                var ny = 0f
-                if (rise > 1e-6f && run > 1e-6f) {
-                    ny = run / rise
+        fun px(ring: Int, i: Int): Float {
+            val p = pts[i % n]
+            val len = sqrt(p[0] * p[0] + p[1] * p[1]).coerceAtLeast(1e-6f)
+            return p[0] * ringScale[ring] - p[0] / len * ringInset[ring]
+        }
+        fun pz(ring: Int, i: Int): Float {
+            val p = pts[i % n]
+            val len = sqrt(p[0] * p[0] + p[1] * p[1]).coerceAtLeast(1e-6f)
+            return p[1] * ringScale[ring] - p[1] / len * ringInset[ring]
+        }
+
+        var perimeter = 0f
+        val along = FloatArray(n + 1)
+        for (i in 0 until n) {
+            val p = pts[i]; val q = pts[(i + 1) % n]
+            perimeter += sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]))
+            along[i + 1] = perimeter
+        }
+        if (perimeter < 1e-9f) return this
+
+        for (r in 0 until 3) {
+            if (abs(ringY[r + 1] - ringY[r]) < 1e-6f && abs(ringInset[r] - ringInset[r + 1]) < 1e-6f) continue
+            // The true normal of each wall, from where its corners actually are.
+            val wall = Array(n) { i ->
+                val ax = px(r, i); val az = pz(r, i)
+                val bx = px(r + 1, i); val bz = pz(r + 1, i)
+                val cx = px(r + 1, i + 1); val cz = pz(r + 1, i + 1)
+                val ux = bx - ax; val uy = ringY[r + 1] - ringY[r]; val uz = bz - az
+                val vx = cx - ax; val vy = ringY[r + 1] - ringY[r]; val vz = cz - az
+                val g = Vec3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+                if (g.lengthSq() < 1e-18f) {
+                    // A wall of no height (a chamfer that closes to a point): fall
+                    // back on the outline's own outward direction.
+                    val p = pts[i]; val q = pts[(i + 1) % n]
+                    g.set(q[1] - p[1], 0f, -(q[0] - p[0]))
                 }
-                val nl = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
-                nx /= nl; ny /= nl; nz /= nl
-                val u = i.toFloat() / n
-                vertex(x0, r0.y, z0, nx, ny, nz, u, 0f)
-                vertex(x1, r1.y, z1, nx, ny, nz, u, 1f)
+                g.normalise()
             }
             for (i in 0 until n) {
-                val a = base + i * 2
-                val b = base + i * 2 + 1
-                val c = base + (i + 1) * 2 + 1
-                val d = base + (i + 1) * 2
-                quad(a, d, c, b)
+                val prev = wall[(i - 1 + n) % n]
+                val here = wall[i]
+                val next = wall[(i + 1) % n]
+                // Smooth across a corner only where the walls barely turn.
+                val nStart = if (prev.dot(here) > 0.866f) (prev + here).normalise() else here
+                val nEnd = if (next.dot(here) > 0.866f) (next + here).normalise() else here
+                val u0 = along[i] / perimeter
+                val u1 = along[i + 1] / perimeter
+                val a = vertex(px(r, i), ringY[r], pz(r, i), nStart.x, nStart.y, nStart.z, u0, r / 3f)
+                val b = vertex(px(r + 1, i), ringY[r + 1], pz(r + 1, i), nStart.x, nStart.y, nStart.z, u0, (r + 1) / 3f)
+                val c = vertex(px(r + 1, i + 1), ringY[r + 1], pz(r + 1, i + 1), nEnd.x, nEnd.y, nEnd.z, u1, (r + 1) / 3f)
+                val d = vertex(px(r, i + 1), ringY[r], pz(r, i + 1), nEnd.x, nEnd.y, nEnd.z, u1, r / 3f)
+                quad(a, b, c, d)
             }
         }
 
-        if (capTop) polygonCap(poly, hy, 1f, taper, true)
-        if (capBottom) polygonCap(poly, -hy, 1f, 1f, false)
+        if (capTop) polygonCap(n, hy, true) { i -> floatArrayOf(px(3, i), pz(3, i)) }
+        if (capBottom) polygonCap(n, -hy, false) { i -> floatArrayOf(px(0, i), pz(0, i)) }
         return this
     }
 
-    private fun polygonCap(poly: List<FloatArray>, y: Float, inset: Float, scale: Float, up: Boolean) {
-        val n = poly.size
+    /**
+     * Returns the outline in the order the rest of this file assumes: angle
+     * increasing from +x towards +z, as [regularPolygon] lists it.
+     */
+    private fun ordered(poly: List<FloatArray>): List<FloatArray> {
+        var twiceArea = 0f
+        for (i in poly.indices) {
+            val p = poly[i]; val q = poly[(i + 1) % poly.size]
+            twiceArea += p[0] * q[1] - q[0] * p[1]
+        }
+        return if (twiceArea < 0f) poly.reversed() else poly
+    }
+
+    /** A fan over an outline already at its final size, facing up or down. */
+    private fun polygonCap(n: Int, y: Float, up: Boolean, at: (Int) -> FloatArray) {
         val ny = if (up) 1f else -1f
-        val centre = vertex(0f, y, 0f, 0f, ny, 0f, 0.5f, 0.5f)
-        val base = vertexCount
-        var maxR = 1e-6f
-        for (p in poly) maxR = maxOf(maxR, sqrt(p[0] * p[0] + p[1] * p[1]))
+        var cx = 0f; var cz = 0f; var maxR = 1e-6f
         for (i in 0 until n) {
-            val p = poly[i]
-            val x = p[0] * scale
-            val z = p[1] * scale
-            vertex(x, y, z, 0f, ny, 0f, 0.5f + x / (2f * maxR), 0.5f + z / (2f * maxR))
+            val p = at(i)
+            cx += p[0]; cz += p[1]
+            maxR = maxOf(maxR, sqrt(p[0] * p[0] + p[1] * p[1]))
+        }
+        cx /= n; cz /= n
+        val centre = vertex(cx, y, cz, 0f, ny, 0f, 0.5f + cx / (2f * maxR), 0.5f + cz / (2f * maxR))
+        val base = vertexCount
+        for (i in 0 until n) {
+            val p = at(i)
+            vertex(p[0], y, p[1], 0f, ny, 0f, 0.5f + p[0] / (2f * maxR), 0.5f + p[1] / (2f * maxR))
         }
         for (i in 0 until n) {
             val a = base + i
             val b = base + (i + 1) % n
-            if (up) tri(centre, a, b) else tri(centre, b, a)
+            // The outline runs clockwise seen from above.
+            if (up) tri(centre, b, a) else tri(centre, a, b)
         }
     }
 
@@ -533,62 +590,54 @@ class MeshBuilder {
      * A closed frame between two coplanar polygons: top face, outer wall and
      * inner wall. This is what makes a bezel read as a raised rim around a
      * recessed panel rather than a flat plate lying on top of it.
+     *
+     * Both outlines must have the same number of points and go the same way
+     * round. Every wall is flat-shaded.
      */
     fun ring(outer: List<FloatArray>, inner: List<FloatArray>, y0: Float, y1: Float): MeshBuilder {
         val n = minOf(outer.size, inner.size)
         if (n < 3) return this
+        var twiceArea = 0f
+        for (i in 0 until n) {
+            val p = outer[i]; val q = outer[(i + 1) % n]
+            twiceArea += p[0] * q[1] - q[0] * p[1]
+        }
+        val flip = twiceArea < 0f
+        fun o(i: Int) = if (flip) outer[(n - (i % n)) % n] else outer[i % n]
+        fun v(i: Int) = if (flip) inner[(n - (i % n)) % n] else inner[i % n]
 
-        val base = vertexCount
         for (i in 0 until n) {
-            val o = outer[i]
-            val v = inner[i]
-            vertex(o[0], y1, o[1], 0f, 1f, 0f, i.toFloat() / n, 0f)
-            vertex(v[0], y1, v[1], 0f, 1f, 0f, i.toFloat() / n, 1f)
-        }
-        for (i in 0 until n) {
-            val a = base + i * 2
-            val b = base + i * 2 + 1
-            val c = base + ((i + 1) % n) * 2 + 1
-            val d = base + ((i + 1) % n) * 2
-            quad(a, b, c, d)
-        }
+            val u0 = i.toFloat() / n
+            val u1 = (i + 1).toFloat() / n
+            val oa = o(i); val ob = o(i + 1)
+            val va = v(i); val vb = v(i + 1)
 
-        val ob = vertexCount
-        for (i in 0 until n) {
-            val o = outer[i]
-            val on = outer[(i + 1) % n]
-            var nx = o[1] - on[1]
-            var nz = on[0] - o[0]
-            val l = sqrt(nx * nx + nz * nz).coerceAtLeast(1e-6f)
-            nx /= l; nz /= l
-            vertex(o[0], y0, o[1], nx, 0f, nz, i.toFloat() / n, 0f)
-            vertex(o[0], y1, o[1], nx, 0f, nz, i.toFloat() / n, 1f)
-        }
-        for (i in 0 until n) {
-            val a = ob + i * 2
-            val b = ob + i * 2 + 1
-            val c = ob + ((i + 1) % n) * 2 + 1
-            val d = ob + ((i + 1) % n) * 2
-            quad(a, d, c, b)
-        }
+            // Top face.
+            val t0 = vertex(oa[0], y1, oa[1], 0f, 1f, 0f, u0, 0f)
+            val t1 = vertex(va[0], y1, va[1], 0f, 1f, 0f, u0, 1f)
+            val t2 = vertex(vb[0], y1, vb[1], 0f, 1f, 0f, u1, 1f)
+            val t3 = vertex(ob[0], y1, ob[1], 0f, 1f, 0f, u1, 0f)
+            quad(t0, t1, t2, t3)
 
-        val ib = vertexCount
-        for (i in 0 until n) {
-            val v = inner[i]
-            val vn = inner[(i + 1) % n]
-            var nx = vn[1] - v[1]
-            var nz = v[0] - vn[0]
-            val l = sqrt(nx * nx + nz * nz).coerceAtLeast(1e-6f)
-            nx /= l; nz /= l
-            vertex(v[0], y0, v[1], nx, 0f, nz, i.toFloat() / n, 0f)
-            vertex(v[0], y1, v[1], nx, 0f, nz, i.toFloat() / n, 1f)
-        }
-        for (i in 0 until n) {
-            val a = ib + i * 2
-            val b = ib + i * 2 + 1
-            val c = ib + ((i + 1) % n) * 2 + 1
-            val d = ib + ((i + 1) % n) * 2
-            quad(a, d, c, b)
+            // Outer wall, facing away from the middle.
+            var ex = ob[0] - oa[0]; var ez = ob[1] - oa[1]
+            var el = sqrt(ex * ex + ez * ez).coerceAtLeast(1e-9f)
+            ex /= el; ez /= el
+            val w0 = vertex(oa[0], y0, oa[1], ez, 0f, -ex, u0, 0f)
+            val w1 = vertex(oa[0], y1, oa[1], ez, 0f, -ex, u0, 1f)
+            val w2 = vertex(ob[0], y1, ob[1], ez, 0f, -ex, u1, 1f)
+            val w3 = vertex(ob[0], y0, ob[1], ez, 0f, -ex, u1, 0f)
+            quad(w0, w1, w2, w3)
+
+            // Inner wall, facing the hole.
+            ex = vb[0] - va[0]; ez = vb[1] - va[1]
+            el = sqrt(ex * ex + ez * ez).coerceAtLeast(1e-9f)
+            ex /= el; ez /= el
+            val h0 = vertex(va[0], y0, va[1], -ez, 0f, ex, u0, 0f)
+            val h1 = vertex(va[0], y1, va[1], -ez, 0f, ex, u0, 1f)
+            val h2 = vertex(vb[0], y1, vb[1], -ez, 0f, ex, u1, 1f)
+            val h3 = vertex(vb[0], y0, vb[1], -ez, 0f, ex, u1, 0f)
+            quad(h0, h3, h2, h1)
         }
         return this
     }
@@ -644,20 +693,24 @@ class MeshBuilder {
         }
         if (capEnds) {
             // Flat caps oriented along the end tangents.
-            capRing(base, cols, path[0], (path[0] - path[1]).normalise())
-            capRing(base + (path.size - 1) * cols, cols, path[path.size - 1], (path[path.size - 1] - path[path.size - 2]).normalise())
+            capRing(base, cols, path[0], (path[0] - path[1]).normalise(), reversed = true)
+            capRing(base + (path.size - 1) * cols, cols, path[path.size - 1], (path[path.size - 1] - path[path.size - 2]).normalise(), reversed = false)
         }
         return this
     }
 
-    private fun capRing(ringBase: Int, cols: Int, centrePt: Vec3, outward: Vec3) {
+    private fun capRing(ringBase: Int, cols: Int, centrePt: Vec3, outward: Vec3, reversed: Boolean) {
         // Emit a fresh centre vertex in world space; the ring vertices are
         // already transformed, so bypass the transform stack here.
         pos.add(centrePt.x, centrePt.y, centrePt.z)
         nrm.add(outward.x, outward.y, outward.z)
         uv.add(0.5f, 0.5f)
         val c = vertexCount - 1
-        for (s in 0 until cols - 1) tri(c, ringBase + s, ringBase + s + 1)
+        // The ring runs the same way round at both ends of the tube, so one
+        // of the two caps has to be fanned the other way to face out of it.
+        for (s in 0 until cols - 1) {
+            if (reversed) tri(c, ringBase + s + 1, ringBase + s) else tri(c, ringBase + s, ringBase + s + 1)
+        }
     }
 
     /** A flat rounded plate lying in XZ — panel faces, bezels, escutcheons. */
@@ -764,6 +817,108 @@ class MeshBuilder {
     fun clear(): MeshBuilder {
         pos.clear(); nrm.clear(); uv.clear(); idx.clear()
         stack.clear(); xf.identity()
+        return this
+    }
+
+    // ------------------------------------------------- measured surfaces
+
+    /**
+     * A flat quad whose normal comes from its own winding and whose texture
+     * coordinates are given, not assumed.
+     *
+     * [face] stretches one 0..1 square over every quad whatever its size, so a
+     * procedural grain comes out coarse on a wide board and fine on a narrow
+     * one. Joinery cannot live with that: the grain has to run at one scale
+     * along every member. So the caller passes coordinates in metres — `u`
+     * along the grain, `v` across it — and the material's tiling does the rest.
+     *
+     * Wind the corners counter-clockwise as seen from the side the surface
+     * faces. The normal is derived from that, which removes the whole class of
+     * mistake where a hand-written normal disagrees with the winding and the
+     * surface is lit from behind.
+     */
+    fun quadUv(
+        a: Vec3, b: Vec3, c: Vec3, d: Vec3,
+        ua: Float, va: Float, ub: Float, vb: Float,
+        uc: Float, vc: Float, ud: Float, vd: Float
+    ): MeshBuilder {
+        var nx = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y)
+        var ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)
+        var nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        var l = sqrt(nx * nx + ny * ny + nz * nz)
+        if (l < 1e-12f) {
+            // a and b coincide (a triangle passed as a quad): use the other corner.
+            nx = (c.y - a.y) * (d.z - a.z) - (c.z - a.z) * (d.y - a.y)
+            ny = (c.z - a.z) * (d.x - a.x) - (c.x - a.x) * (d.z - a.z)
+            nz = (c.x - a.x) * (d.y - a.y) - (c.y - a.y) * (d.x - a.x)
+            l = sqrt(nx * nx + ny * ny + nz * nz)
+        }
+        if (l < 1e-12f) return this
+        nx /= l; ny /= l; nz /= l
+        val i0 = vertex(a.x, a.y, a.z, nx, ny, nz, ua, va)
+        val i1 = vertex(b.x, b.y, b.z, nx, ny, nz, ub, vb)
+        val i2 = vertex(c.x, c.y, c.z, nx, ny, nz, uc, vc)
+        val i3 = vertex(d.x, d.y, d.z, nx, ny, nz, ud, vd)
+        quad(i0, i1, i2, i3)
+        return this
+    }
+
+    /** A triangle with given texture coordinates; normal from the winding, as [quadUv]. */
+    fun triUv(
+        a: Vec3, b: Vec3, c: Vec3,
+        ua: Float, va: Float, ub: Float, vb: Float, uc: Float, vc: Float
+    ): MeshBuilder {
+        var nx = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y)
+        var ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)
+        var nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        val l = sqrt(nx * nx + ny * ny + nz * nz)
+        if (l < 1e-12f) return this
+        nx /= l; ny /= l; nz /= l
+        val i0 = vertex(a.x, a.y, a.z, nx, ny, nz, ua, va)
+        val i1 = vertex(b.x, b.y, b.z, nx, ny, nz, ub, vb)
+        val i2 = vertex(c.x, c.y, c.z, nx, ny, nz, uc, vc)
+        tri(i0, i1, i2)
+        return this
+    }
+
+    /**
+     * A smooth-shaded strip between two rows of points, for mouldings.
+     *
+     * [near] and [far] are the same profile at the two ends of a run, each
+     * with a normal per point, so a quadrant bead or a rounded edge shades as
+     * a curve instead of as facets. `u` runs along the moulding in metres.
+     */
+    fun strip(
+        near: List<Vec3>, far: List<Vec3>, normals: List<Vec3>,
+        uNear: Float, uFar: Float
+    ): MeshBuilder {
+        val n = minOf(near.size, far.size, normals.size)
+        if (n < 2) return this
+
+        // Which way round the caller listed the profile decides the winding,
+        // and it is easy to get backwards. The supplied normals say which side
+        // is the outside, so let them settle it rather than trusting the order.
+        val e1 = far[0] - near[0]
+        val e2 = near[1] - near[0]
+        val g = e1.cross(e2)
+        val outward = g.dot(normals[0]) + g.dot(normals[1])
+        val flip = outward < 0f
+
+        val base = vertexCount
+        var v = 0f
+        for (i in 0 until n) {
+            if (i > 0) v += near[i].distance(near[i - 1])
+            val nn = normals[i]
+            vertex(near[i].x, near[i].y, near[i].z, nn.x, nn.y, nn.z, uNear, v)
+            vertex(far[i].x, far[i].y, far[i].z, nn.x, nn.y, nn.z, uFar, v)
+        }
+        for (i in 0 until n - 1) {
+            val a = base + i * 2
+            val b = base + i * 2 + 1
+            val c = base + (i + 1) * 2 + 1
+            val d = base + (i + 1) * 2
+            if (flip) quad(a, d, c, b) else quad(a, b, c, d)
+        }
         return this
     }
 }
