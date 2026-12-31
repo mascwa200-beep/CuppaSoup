@@ -66,7 +66,9 @@ object ConsoleRoomBuilder {
         // Outer floor: dark plate with a worn walkway ring.
         s.push().translate(0f, -0.30f, 0f)
         s.m(Materials.IRON_CAST).lathe(
-            listOf(ProfilePoint(0f, 0.30f), ProfilePoint(WALL_RADIUS + 0.6f, 0.30f, true), ProfilePoint(WALL_RADIUS + 0.6f, 0f)),
+            // Up the rim, then in across the top: the top is the floor, and
+            // has to face up.
+            listOf(ProfilePoint(WALL_RADIUS + 0.6f, 0f), ProfilePoint(WALL_RADIUS + 0.6f, 0.30f, true), ProfilePoint(0f, 0.30f)),
             BAYS * 4
         )
         s.pop()
@@ -191,10 +193,12 @@ object ConsoleRoomBuilder {
                             ProfilePoint(rr * 0.96f, 0.086f)
                         ), 28
                     )
-                    s.m(Materials.BRASS_WORN).disc(rr * 0.96f, 0.086f, 28, false)
+                    // The frame is turned so local +y points into the room,
+                    // so a cap that is to be seen from the room faces +y.
+                    s.m(Materials.BRASS_WORN).disc(rr * 0.96f, 0.086f, 28, true)
                     // A few roundels are lit from behind.
                     if ((r * cols + c + index) % 7 == 0) {
-                        s.m(Materials.PANEL_BACKLIGHT).disc(rr * 0.90f, 0.084f, 24, false)
+                        s.m(Materials.PANEL_BACKLIGHT).disc(rr * 0.90f, 0.088f, 24, true)
                     }
                     s.pop()
                 }
@@ -247,6 +251,8 @@ object ConsoleRoomBuilder {
             for (k in 0 until 7) {
                 s.push()
                 s.translate(sx * (openW * 0.5f + 0.06f), (k - 3) * openH / 7f, -0.10f)
+                // A screw is built head-up; turn it to face into the room.
+                s.rotateX(-PI * 0.5f)
                 Controls.screw(s, 0.010f, Materials.BRASS)
                 s.pop()
             }
@@ -298,12 +304,14 @@ object ConsoleRoomBuilder {
     private fun ceiling(s: PartSink, lights: MutableList<RoomLight>) {
         s.push().translate(0f, WALL_HEIGHT, 0f)
         s.m(Materials.IRON_CAST).lathe(
+            // From the crown out and down to the wall, so the vault faces
+            // the room beneath it.
             listOf(
-                ProfilePoint(WALL_RADIUS + 0.6f, 0f, true),
-                ProfilePoint(WALL_RADIUS + 0.2f, 0.45f),
-                ProfilePoint(4.2f, 1.05f),
+                ProfilePoint(0.55f, 1.55f),
                 ProfilePoint(2.0f, 1.45f, true),
-                ProfilePoint(0.55f, 1.55f)
+                ProfilePoint(4.2f, 1.05f),
+                ProfilePoint(WALL_RADIUS + 0.2f, 0.45f),
+                ProfilePoint(WALL_RADIUS + 0.6f, 0f)
             ), BAYS * 4
         )
         s.pop()
@@ -316,8 +324,8 @@ object ConsoleRoomBuilder {
             s.translate(cos(a) * r, WALL_HEIGHT + 0.28f, sin(a) * r)
             s.m(Materials.BRASS).lathe(
                 listOf(
-                    ProfilePoint(0.16f, 0f, true), ProfilePoint(0.155f, -0.10f),
-                    ProfilePoint(0.115f, -0.20f, true), ProfilePoint(0.11f, -0.24f)
+                    ProfilePoint(0.11f, -0.24f), ProfilePoint(0.115f, -0.20f, true),
+                    ProfilePoint(0.155f, -0.10f), ProfilePoint(0.16f, 0f)
                 ), 20
             )
             s.m(Materials.PANEL_BACKLIGHT).disc(0.108f, -0.235f, 20, false)

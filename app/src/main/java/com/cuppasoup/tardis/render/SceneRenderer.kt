@@ -392,7 +392,7 @@ class SceneRenderer : GLSurfaceView.Renderer {
     }
 
     private fun poseCharacter() {
-        for (i in doctorParts.indices) Doctor.transformOf(skel, doctorParts[i], boneMats[i])
+        for (i in doctorParts.indices) Doctor.transformOf(skel, doctorParts[i], loco.facing, boneMats[i])
     }
 
     private fun drawCharacter(p: GlProgram) {

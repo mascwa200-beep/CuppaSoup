@@ -135,6 +135,39 @@ class RigTest {
     }
 
     @Test
+    fun aimIsARotationAndNeverAReflection() {
+        // A reflection would mirror the part and turn its triangles to face
+        // inward, which back-face culling then removes. It has to hold for the
+        // fallback too, where the reference gives no roll.
+        val cases = listOf(
+            Triple(Vec3(0f, 1f, 0f), Vec3(0.4f, 0.6f, 0.3f), Vec3(0f, 0f, 1f)),
+            Triple(Vec3(0f, 0f, 0f), Vec3(0f, 1f, 0f), Vec3(0f, 0f, 1f)),
+            Triple(Vec3(0f, 0f, 0f), Vec3(0f, 0f, 1f), Vec3(0f, 0f, 1f)),
+            Triple(Vec3(0f, 0f, 0f), Vec3(0f, -1f, 0f), Vec3(0f, 1f, 0f)),
+            Triple(Vec3(1f, 2f, 3f), Vec3(1.5f, 1.2f, 2.1f), Vec3(1f, 0f, 0f))
+        )
+        for ((from, to, ref) in cases) {
+            val m = Rig.aim(from, to, ref, Mat4())
+            val x = Vec3(m.m[0], m.m[1], m.m[2])
+            val y = Vec3(m.m[4], m.m[5], m.m[6])
+            val z = Vec3(m.m[8], m.m[9], m.m[10])
+            val c = x.cross(y)
+            assertTrue("x cross y must be z for $from -> $to, got $c vs $z", c.distance(z) < 1e-4f)
+        }
+    }
+
+    @Test
+    fun aimTurnsABonesFrontTowardsItsReference() {
+        // An upright bone with a forward reference keeps its local +z forward.
+        val m = Rig.aim(Vec3(0f, 0f, 0f), Vec3(0f, 1f, 0f), Vec3(0f, 0f, 1f), Mat4())
+        val front = m.transformDirection(Vec3(0f, 0f, 1f), Vec3())
+        assertTrue("front $front", front.distance(Vec3(0f, 0f, 1f)) < 1e-4f)
+        // With +y up the bone and +z forward, a rotation leaves +x where it was.
+        val side = m.transformDirection(Vec3(1f, 0f, 0f), Vec3())
+        assertTrue("side $side", side.distance(Vec3(1f, 0f, 0f)) < 1e-4f)
+    }
+
+    @Test
     fun aimSurvivesABoneParallelToItsReference() {
         val m = Rig.aim(Vec3(0f, 0f, 0f), Vec3(0f, 0f, 1f), Vec3(0f, 0f, 1f))
         for (v in m.m) assertTrue("no NaN in the aim matrix", v.isFinite())

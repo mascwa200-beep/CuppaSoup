@@ -24,9 +24,15 @@ object Rig {
     /**
      * A transform placing a bone at [from] and aiming its +Y axis at [to].
      *
-     * [reference] resolves the roll, which is otherwise free: it is the
-     * direction the bone's local +X is nudged towards. Pass the limb's bend
-     * plane and elbows stay pointing the right way instead of spinning.
+     * [reference] resolves the roll, which is otherwise free: the bone's local
+     * +Z is turned as far towards it as the aim allows. Pass the direction the
+     * figure faces and a bone's front stays at the front.
+     *
+     * The result is a rotation, never a reflection: X, Y and Z are right
+     * handed. It used to be built the other way round, which mirrored every
+     * part and turned its triangles to face inward — unnoticed for as long as
+     * the primitives were themselves wound inside out, since two wrongs made
+     * a right on screen. A test now holds the handedness.
      */
     fun aim(from: Vec3, to: Vec3, reference: Vec3, out: Mat4 = Mat4()): Mat4 {
         val f = (to - from)
@@ -34,13 +40,13 @@ object Rig {
         if (len < 1e-6f) return out.identity().also { it.setTranslation(from.x, from.y, from.z) }
         f.set(f.x / len, f.y / len, f.z / len)
 
-        var r = reference.cross(f)
+        var r = f.cross(reference)
         if (r.lengthSq() < 1e-8f) {
             // Reference is parallel to the bone; any perpendicular will do.
-            r = (if (abs(f.y) < 0.9f) Vec3(0f, 1f, 0f) else Vec3(1f, 0f, 0f)).cross(f)
+            r = f.cross(if (abs(f.y) < 0.9f) Vec3(0f, 1f, 0f) else Vec3(1f, 0f, 0f))
         }
         r.normalise()
-        val u = f.cross(r).normalise()
+        val u = r.cross(f).normalise()
 
         out.identity()
         out.m[0] = r.x; out.m[1] = r.y; out.m[2] = r.z

@@ -250,9 +250,16 @@ class Mat4 {
     }
 
     /**
-     * Inverse-transpose of the upper 3x3, written into a 9-float array for the
-     * normal matrix uniform. Non-uniform scale on the console parts makes this
-     * mandatory — without it the bevels shade wrong.
+     * Inverse-transpose of the upper 3x3, written into a 9-float array in
+     * column-major order for the normal matrix uniform. Non-uniform scale on
+     * the console parts makes this mandatory — without it the bevels shade
+     * wrong.
+     *
+     * The transpose matters as much as the inverse. For a pure rotation the
+     * inverse-transpose is the rotation itself; leave the transpose off and
+     * every normal on a turned part is rotated the opposite way to the part,
+     * which lights it from the wrong side. That is exactly what this did until
+     * a test compared it with [transformDirection].
      */
     fun normalMatrix(out: FloatArray) {
         val a00 = m[0]; val a01 = m[1]; val a02 = m[2]
@@ -269,14 +276,15 @@ class Mat4 {
             return
         }
         det = 1f / det
+        // The inverse, laid down transposed.
         out[0] = b01 * det
-        out[1] = (-a22 * a01 + a02 * a21) * det
-        out[2] = (a12 * a01 - a02 * a11) * det
-        out[3] = b11 * det
+        out[3] = (-a22 * a01 + a02 * a21) * det
+        out[6] = (a12 * a01 - a02 * a11) * det
+        out[1] = b11 * det
         out[4] = (a22 * a00 - a02 * a20) * det
-        out[5] = (-a12 * a00 + a02 * a10) * det
-        out[6] = b21 * det
-        out[7] = (-a21 * a00 + a01 * a20) * det
+        out[7] = (-a12 * a00 + a02 * a10) * det
+        out[2] = b21 * det
+        out[5] = (-a21 * a00 + a01 * a20) * det
         out[8] = (a11 * a00 - a01 * a10) * det
     }
 

@@ -118,12 +118,15 @@ object Doctor {
             seg("thigh$sfx", "hip$sfx", "knee$sfx", fwd) { limb(it, THIGH, 0.105f, 0.075f, Materials.CLOTH_DARK) }
             seg("shin$sfx", "knee$sfx", "ankle$sfx", fwd) { limb(it, SHIN, 0.072f, 0.052f, Materials.CLOTH_DARK) }
             seg("foot$sfx", "ankle$sfx", "toe$sfx", Vec3(0f, 1f, 0f)) { s ->
-                s.push().translate(0f, 0.055f, 0.012f)
-                s.m(Materials.BOOT).roundedBox(0.095f, 0.075f, 0.20f, 0.030f, 3)
+                // In the foot's own frame: +y runs from the ankle to the toe
+                // and +z is up, so the boot's length goes along y. The ankle
+                // stands 85 mm above the sole.
+                s.push().translate(0f, 0.012f, -0.030f)
+                s.m(Materials.BOOT).roundedBox(0.095f, 0.20f, 0.075f, 0.030f, 3)
                 s.pop()
                 // Heel.
-                s.push().translate(0f, 0.012f, -0.055f)
-                s.m(Materials.BOOT).roundedBox(0.078f, 0.030f, 0.075f, 0.012f, 2)
+                s.push().translate(0f, -0.055f, -0.073f)
+                s.m(Materials.BOOT).roundedBox(0.078f, 0.075f, 0.030f, 0.012f, 2)
                 s.pop()
             }
         }
@@ -136,7 +139,10 @@ object Doctor {
             seg("forearm$sfx", "elbow$sfx", "wrist$sfx", fwd) {
                 limb(it, FOREARM, 0.047f, 0.036f, Materials.TWEED)
             }
-            seg("hand$sfx", "wrist$sfx", "hand$sfx", fwd) { s ->
+            // Rolled against the figure's side, not its front: a hand reaching
+            // forward lies along the forward axis, where a forward reference
+            // gives the roll nothing to hold on to and the hand spins.
+            seg("hand$sfx", "wrist$sfx", "hand$sfx", side) { s ->
                 s.push().translate(0f, 0.045f, 0f)
                 s.m(Materials.SKIN).roundedBox(0.048f, 0.098f, 0.028f, 0.014f, 3)
                 s.pop()
@@ -344,9 +350,24 @@ object Doctor {
         skel.position[handIdx].set(wrist + dir * 0.09f)
     }
 
-    /** Transform for a bone part, given the current pose. */
-    fun transformOf(skel: Skeleton, bp: BonePart, out: Mat4 = Mat4()): Mat4 =
-        Rig.aim(skel[bp.from], skel[bp.to], bp.reference, out)
+    /**
+     * Transform for a bone part, given the current pose and the way the
+     * figure is [facing].
+     *
+     * A part's roll reference is written for a figure facing +z. The joints
+     * are turned to the heading when they are posed, so the reference has to
+     * be turned with them, or the torso, head and hands go on facing +z while
+     * the legs walk off in another direction.
+     */
+    fun transformOf(skel: Skeleton, bp: BonePart, facing: Float, out: Mat4 = Mat4()): Mat4 {
+        val c = cos(facing)
+        val s = sin(facing)
+        val r = bp.reference
+        TURNED.set(r.x * c + r.z * s, r.y, -r.x * s + r.z * c)
+        return Rig.aim(skel[bp.from], skel[bp.to], TURNED, out)
+    }
+
+    private val TURNED = Vec3()
 
     /** Total triangles, for budgeting. */
     fun triangleCount(parts: List<BonePart>): Int = parts.sumOf { it.part.mesh.triangleCount }
